@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartCar Playground · 智能车实验场</title>
+<meta name="description" content="画地图、规划路线，观察小车如何转弯与停车。An interactive robot simulator powered by SmartCar Kit.">
+<link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
+</head>
+<body>
+<header><img width="36" height="36" src="mark.svg" alt=""><strong>SmartCar <span>Playground</span></strong>
+<nav><button id="lang">EN</button><a href="https://github.com/Geezer565/smartcar-playground">GitHub ↗</a></nav></header>
+<main>
+<div class="intro"><h1 data-en="Build a course">智能车实验场</h1><p data-en="Run a course, then draw a wall and see how the route changes.">先跑一圈，再画一道墙，看看小车会怎么绕。</p></div>
+<div class="layout">
+<section class="board">
+<div class="toolbar">
+<div id="tools">
+<button data-tool="wall"><i data-icon="pen"></i><span data-en="Wall">画墙</span></button>
+<button data-tool="erase"><i data-icon="erase"></i><span data-en="Erase">擦除</span></button>
+<button data-tool="start"><i data-icon="pin"></i><span data-en="Start">起点</span></button>
+<button data-tool="goal"><i data-icon="flag"></i><span data-en="Goal">终点</span></button>
+</div>
+<button id="undo" aria-label="撤销 Undo"><i data-icon="undo"></i><span data-en="Undo">撤销</span></button>
+</div>
+<canvas id="map" width="1200" height="800" aria-label="路线编辑区 / Course editor"></canvas>
+<div class="legend">
+<span><b></b><span data-en="Plan">预定路线</span></span>
+<span><b></b><span data-en="Driven">行驶轨迹</span></span>
+<span><b></b><span data-en="Clearance">预留空间</span></span>
+<small>12 × 8 m</small></div>
+</section>
+<section class="settings">
+<h2 data-en="Course">选择地图</h2>
+<div id="presets">
+<button><canvas></canvas><span data-en="Slalom">折返弯</span></button>
+<button><canvas></canvas><span data-en="Islands">双岛</span></button>
+<button><canvas></canvas><span data-en="Blank">空白</span></button>
+</div>
+<h2><label for="speed" data-en="Cruise speed">巡航速度</label><output id="setSpeed"></output></h2>
+<input id="speed" type="range" min="0.20" max="0.60" value="0.45" step="0.05">
+<div class="ends"><span>0.20 m/s</span><span>0.60 m/s</span></div>
+<p data-en="Editing the map or speed returns the car to the start.">修改地图或车速后，小车会回到起点。</p>
+</section>
+<section class="console">
+<div class="state"><strong id="status" role="status">正在准备</strong>
+<select id="rate" aria-label="播放速度 Playback speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></div>
+<div id="hint" aria-live="polite"></div>
+<div class="buttons">
+<button id="go" disabled></button>
+<button id="reset" aria-label="回到起点 Restart" title="回到起点 / Restart"><i data-icon="reset"></i></button>
+<button id="stop"><i data-icon="stop"></i><span data-en="Stop">急停</span></button>
+</div>
+<div class="metrics">
+<div><span data-en="Speed">当前速度</span><div><b id="velocity">0.00</b> m/s</div></div>
+<div><span data-en="Travelled">行驶距离</span><div><b id="distance">0.00</b> m</div></div>
+<div><span data-en="Sim time">模拟用时</span><div><b id="time">0.0</b> s</div></div>
+<div><span data-en="To goal">距终点</span><div><b id="gap">—</b> m</div></div>
+</div>
+</section>
+</div>
+</main>
+<footer><a href="https://github.com/Geezer565/smartcar-modular-kit">SmartCar Kit ↗</a><span data-en="Browser simulation only">仅限浏览器模拟</span><a href="NOTICE.txt" data-en="Credits">软件来源</a></footer>
+<script type="module" src="app.js"></script>
+</body></html>

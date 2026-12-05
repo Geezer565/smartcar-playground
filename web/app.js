@@ -1,0 +1,228 @@
+import presets from "./presets.js";
+import {drawCourse, drawCar} from "./draw.js";
+
+const $ = id => document.getElementById(id);
+const map = $("map"), base = document.createElement("canvas");
+const icons = {
+  pen:"M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4",
+  erase:"M3 14L14 3l8 8-9 9H9zM9 8l8 8M13 20h8",
+  pin:"M12 21S5 14 5 9a7 7 0 1 1 14 0c0 5-7 12-7 12zM14 9a2 2 0 1 1-4 0a2 2 0 1 1 4 0",
+  flag:"M5 22V3h14l-3 5 3 5H5",
+  undo:"M9 4l-6 6 6 6M3 10h11a6 6 0 0 1 6 6v3",
+  reset:"M3 4v6h6M3 10a9 9 0 1 1 1 7",
+  stop:"M5 5h14v14H5z"
+};
+for(const i of document.querySelectorAll("[data-icon]")) {
+  i.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[i.dataset.icon]+'"/></svg>';
+}
+const messages = {
+  boot:["准备中","首次打开需要下载模拟程序。现在就可以画地图。","Getting ready","Loading the simulator. You can already edit the map."],
+  planning:["规划中","正在寻找通往终点的路线。","Planning","Looking for a route to the goal."],
+  drawing:["编辑中","松手后自动更新路线。","Editing","Release to update the route."],
+  ready:["准备出发","点击开始，或在地图上拖动画墙。","Ready","Press Run or drag on the map to draw a wall."],
+  moving:["行驶中","观察弯道，绿色轨迹会偏离黄色虚线。","Driving","Watch the green trail diverge from the plan on turns."],
+  paused:["已暂停","模拟时间已冻结，可以继续或回到起点。","Paused","Time is frozen. Resume or restart the course."],
+  done:["到达终点","已进入终点周围 12 厘米范围。试试换个车速。","Arrived","Within 12 cm of the goal. Try another speed."],
+  same:["起终点重合","移动起点或终点，让它们分开。","Same position","Move the start or the goal."],
+  clearance:["空间不足","把起点或终点移出斜纹区，或擦掉附近的墙。","Too close","Move both pins outside the hatched area or erase a wall."],
+  unreachable:["路线不通","用橡皮擦开一条至少 5 格宽的通道。","No route","Erase a gap at least five cells wide."],
+  obstacle:["保护停车","靠障碍太近。请降低车速或拓宽弯道。","Protective stop","Too close to an obstacle. Slow down or widen the turn."],
+  target_behind:["转弯受阻","下一个目标已经在车后。试试放宽急弯。","Turn blocked","The next target is behind the car. Widen the bend."],
+  contact:["碰撞风险","下一步会碰到障碍。请拓宽路线。","Collision risk","The next step would hit an obstacle. Widen the course."],
+  timeout:["用时过长","已模拟 5 分钟，请缩短路线。","Time limit","Five simulated minutes elapsed. Try a shorter course."],
+  estop:["已急停","本次行驶已结束。回到起点才能重新开始。","Stopped","This run has ended. Reset to start again."],
+  error:["加载或运行失败","请检查网络，用新版浏览器刷新页面。","Simulator error","Check your connection and reload in a recent browser."]
+};
+let en = location.hash === "#en";
+function language(){
+  document.documentElement.lang=en?"en":"zh-CN";
+  $("lang").textContent=en?"中文":"EN";
+  for(const el of document.querySelectorAll("[data-en]")){
+    el.dataset.zh ??= el.textContent;
+    el.textContent=en?el.dataset.en:el.dataset.zh;
+  }
+}
+language();
+$("lang").onclick=()=>{en=!en;language();controls()};
+let scene, chosen, tool, stroke, view, trail;
+let state="boot", ready=false, broken=false, worker;
+let id=0, waiting=false, timer, nextDue, queued=false;
+const history=[];
+const available=["ready","moving","paused","done","estop"];
+function controls(){
+  const key=broken?"error":!ready?"boot":state;
+  const pair=messages[key] || messages.error;
+  const [title,hint]=pair.slice(en?2:0);
+  if($("status").textContent!==title) $("status").textContent=title;
+  if($("hint").textContent!==hint) $("hint").textContent=hint;
+  $("status").classList.toggle("warn",!["ready","moving","paused","done","planning","drawing","boot"].includes(key));
+  $("go").disabled=!available.includes(key);
+  $("go").textContent=({
+    moving:["Ⅱ 暂停","Ⅱ Pause"],paused:["▶ 继续","▶ Resume"],
+    done:["↻ 再跑一次","↻ Run again"],estop:["↻ 回到起点","↻ Reset"]
+  }[key]||["▶ 开始行驶","▶ Run"])[+en];
+  $("stop").disabled=!["moving","paused"].includes(key);
+  $("undo").disabled=!history.length || !!stroke;
+  $("reset").disabled=!!stroke;
+  $("speed").disabled=!!stroke;
+  [...$("presets").children].forEach((b,i)=>{
+    b.setAttribute("aria-pressed",chosen===i);
+    b.disabled=!!stroke;
+  });
+}
+function paint(){
+  drawCar(map,base,view.pose,trail);
+  $("velocity").textContent=(view.speed||0).toFixed(2);
+  $("time").textContent=(view.time||0).toFixed(1);
+  $("distance").textContent=(view.distance||0).toFixed(2);
+  $("gap").textContent=view.gap?.toFixed(2)??"—";
+}
+function preview(result){
+  view=result;
+  trail=result.pose?[result.pose]:[];
+  drawCourse(base,scene,result);
+  paint();
+}
+function send(action,payload=null){worker.postMessage({id,action,payload})}
+function invalidate(){
+  id++;
+  waiting=queued=false;
+  clearTimeout(timer);
+}
+function plan(run=false){
+  invalidate();
+  state="planning";
+  queued=run;
+  $("speed").value=scene.speed;
+  $("setSpeed").value=scene.speed.toFixed(2)+" m/s";
+  preview(presets[chosen]?.preview??{});
+  controls();
+  if(ready) send("plan",scene);
+}
+function remember(){
+  history.push({scene:structuredClone(scene),chosen});
+  if(history.length>40)history.shift();
+}
+function preset(index){
+  if(scene)remember();
+  chosen=index;
+  scene=structuredClone(presets[index].scene);
+  plan();
+}
+[...$("presets").children].forEach((b,i)=>{
+  drawCourse(b.querySelector("canvas"),presets[i].scene,presets[i].preview,true);
+  b.onclick=()=>preset(i);
+});
+$("speed").oninput=()=>{$("setSpeed").value=Number($("speed").value).toFixed(2)+" m/s"};
+$("speed").onchange=()=>{remember();scene.speed=Number($("speed").value);plan()};
+$("undo").onclick=()=>{({scene,chosen}=history.pop());plan()};
+$("reset").onclick=()=>plan();
+
+function tick(){
+  if(state!=="moving" || waiting)return;
+  waiting=true;
+  nextDue=performance.now()+50;
+  send("tick",Number($("rate").value));
+}
+function run(){
+  if(state==="done")return plan(true);
+  if(state==="estop")return plan();
+  clearTimeout(timer);
+  state=state==="moving"?"paused":"moving";
+  controls();
+  tick();
+}
+$("go").onclick=run;
+$("stop").onclick=()=>{
+  clearTimeout(timer);
+  state="estop";
+  send("stop");
+  controls();
+};
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden && state==="moving")run();
+});
+function receive({data}){
+  if(data.error)return fail(data.error);
+  if(data.action==="boot"){
+    ready=true;
+    if(!stroke)plan();
+    else controls();
+    return;
+  }
+  if(data.id!==id)return;
+  const r=data.result;
+  if(data.action==="plan"){
+    preview(r);
+    state=r.status;
+    if(queued && state==="ready")return run();
+  }else{
+    waiting=false;
+    view=r;
+    if(r.trace)trail.push(...r.trace);
+    if(state!=="estop" && r.status!=="moving")state=r.status;
+    paint();
+    if(state==="moving"){
+      timer=setTimeout(tick,Math.max(0,nextDue-performance.now()));
+      return;
+    }
+  }
+  controls();
+}
+function fail(error){
+  console.error(error);
+  broken=true;
+  invalidate();
+  controls();
+}
+for(const b of $("tools").children)b.onclick=()=>{
+  tool=b.dataset.tool;
+  for(const item of $("tools").children)item.setAttribute("aria-pressed",item===b);
+};
+$("tools").firstElementChild.click();
+
+function edit(e){
+  if(!stroke || e.pointerId!==stroke.pointer)return;
+  const rect=map.getBoundingClientRect();
+  const x=Math.max(0,Math.min(59,Math.floor((e.clientX-rect.left)*60/rect.width)));
+  const y=Math.max(0,Math.min(39,39-Math.floor((e.clientY-rect.top)*40/rect.height)));
+  const [a,b]=stroke.last??[x,y];
+  if(stroke.last && a===x && b===y)return;
+  stroke.last=[x,y];
+  if(["start","goal"].includes(stroke.tool))scene[stroke.tool]=[x,y];
+  else{
+    const n=Math.max(1,Math.abs(x-a),Math.abs(y-b));
+    for(let k=1;k<=n;k++){
+      const u=Math.round(a+(x-a)*k/n),v=Math.round(b+(y-b)*k/n);
+      if(stroke.tool==="wall")stroke.walls.set(u+","+v,[u,v]);
+      else for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)
+        stroke.walls.delete((u+i)+","+(v+j));
+    }
+    scene.walls=[...stroke.walls.values()];
+  }
+  preview({});
+}
+map.onpointerdown=e=>{
+  if(stroke||e.button!==0)return;
+  remember();
+  invalidate();
+  chosen=-1;
+  state="drawing";
+  map.setPointerCapture(e.pointerId);
+  stroke={pointer:e.pointerId,tool,walls:new Map(scene.walls.map(c=>[String(c),c]))};
+  controls();
+  edit(e);
+};
+map.onpointermove=edit;
+map.onpointerup=edit;
+map.onlostpointercapture=e=>{
+  if(stroke?.pointer!==e.pointerId)return;
+  stroke=null;
+  plan();
+};
+preset(0);
+try{
+  worker=new Worker("worker.js");
+  worker.onmessage=receive;
+  worker.onerror=fail;
+}catch(error){fail(error)}
