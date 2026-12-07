@@ -21,7 +21,7 @@ const messages = {
   drawing:["编辑中","松手后自动更新路线。","Editing","Release to update the route."],
   ready:["准备出发","点击开始，或在地图上拖动画墙。","Ready","Press Run or drag on the map to draw a wall."],
   moving:["行驶中","观察弯道，绿色轨迹会偏离黄色虚线。","Driving","Watch the green trail diverge from the plan on turns."],
-  paused:["已暂停","模拟时间已冻结，可以继续或回到起点。","Paused","Time is frozen. Resume or restart the course."],
+  paused:["已暂停","单步推进 0.05 秒，观察这一步的指令与测距。","Paused","Step forward 0.05 seconds to inspect the command and scan."],
   done:["到达终点","已进入终点周围 12 厘米范围。试试换个车速。","Arrived","Within 12 cm of the goal. Try another speed."],
   same:["起终点重合","移动起点或终点，让它们分开。","Same position","Move the start or the goal."],
   clearance:["空间不足","把起点或终点移出斜纹区，或擦掉附近的墙。","Too close","Move both pins outside the hatched area or erase a wall."],
@@ -57,6 +57,7 @@ function controls(){
   if($("hint").textContent!==hint) $("hint").textContent=hint;
   $("status").classList.toggle("warn",!["ready","moving","paused","done","planning","drawing","boot"].includes(key));
   $("go").disabled=!available.includes(key);
+  $("step").disabled=waiting || !["ready","paused"].includes(key);
   $("go").textContent=({
     moving:["Ⅱ 暂停","Ⅱ Pause"],paused:["▶ 继续","▶ Resume"],
     done:["↻ 再跑一次","↻ Run again"],estop:["↻ 回到起点","↻ Reset"]
@@ -71,9 +72,11 @@ function controls(){
   });
 }
 function paint(){
-  drawCar(map,base,view.pose,trail);
+  drawCar(map,base,view,trail,$("scan").checked);
   $("velocity").textContent=(view.speed||0).toFixed(2);
-  $("time").textContent=(view.time||0).toFixed(1);
+  $("time").textContent=(view.time||0).toFixed(2);
+  $("turn").textContent=view.yaw_rate==null?"—":(view.yaw_rate*180/Math.PI).toFixed(1);
+  $("front").textContent=view.front==null?"—":(view.front>=3?"≥3.00":view.front.toFixed(2));
   $("distance").textContent=(view.distance||0).toFixed(2);
   $("gap").textContent=view.gap?.toFixed(2)??"—";
 }
@@ -133,6 +136,13 @@ function run(){
   tick();
 }
 $("go").onclick=run;
+$("scan").onchange=paint;
+$("step").onclick=()=>{
+  state="paused";
+  waiting=true;
+  controls();
+  send("tick",1);
+};
 $("stop").onclick=()=>{
   clearTimeout(timer);
   state="estop";

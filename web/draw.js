@@ -69,22 +69,34 @@ export function drawCourse(canvas, scene, plan, mini=false) {
   }
 }
 
-export function drawCar(canvas, base, pose, trace) {
+export function drawCar(canvas, base, view, trace, showScan) {
+  const {pose, scan, target} = view;
   const c=canvas.getContext("2d");
   c.drawImage(base,0,0);
   if(!pose) return;
   c.save();
+  if (showScan && scan) {
+    const origin = point(scan.origin);
+    scan.ranges.forEach((r, i) => {
+      const angle = scan.angle + i * scan.increment;
+      const hit = point([scan.origin[0] + r*Math.cos(angle), scan.origin[1] + r*Math.sin(angle)]);
+      line(c, [origin, hit], "#85cfff33", 1.5);
+      if (r < 3) disk(c, ...hit, 4, "#88d4ff");
+    });
+  }
+  if(target) {
+    const [x,y] = point(target);
+    c.strokeStyle = "#fff";
+    c.lineWidth = 3;
+    c.beginPath();
+    c.arc(x,y,9,0,2*Math.PI);
+    c.stroke();
+  }
   const path=trace.map(point);
   line(c,path,aqua+"30",16);
   line(c,path,aqua,5);
   c.translate(...point(pose));
   c.rotate(-pose[2]);
-  const beam=c.createLinearGradient(18,0,116,0);
-  beam.addColorStop(0,aqua+"77");
-  beam.addColorStop(1,aqua+"00");
-  c.fillStyle=beam;
-  c.beginPath();
-  c.moveTo(0,0); c.lineTo(116,-64); c.lineTo(116,64); c.fill();
   // Enlarged icon for readability. The collision radius is defined in Python.
   function box(x,y,w,h,r,fill) {
     c.beginPath(); c.roundRect(x,y,w,h,r); c.fillStyle=fill; c.fill();
