@@ -10,9 +10,12 @@
 <header><img width="36" height="36" src="mark.svg" alt=""><strong>SmartCar <span>Playground</span></strong>
 <nav><button id="lang">EN</button><a href="https://github.com/Geezer565/smartcar-playground">GitHub ↗</a></nav></header>
 <main>
-<div class="intro"><h1 data-en="Build a course">智能车实验场</h1><p data-en="Run a course, then draw a wall and see how the route changes.">先跑一圈，再画一道墙，看看小车会怎么绕。</p></div>
+<div class="intro"><div><h1 data-en="Driving playground">智能车实验场</h1><p data-en="Edit the course and inspect the car’s response at each turn.">编辑场地，观察小车在每个弯道的轨迹和转向。</p></div>
+<div class="heading-meter"><span class="dial" aria-hidden="true"><i id="needle"></i></span><div><span data-en="Heading · east = 0°">车头朝向 · 向右为 0°</span><strong id="heading">—</strong></div></div></div>
 <div class="layout">
 <section class="board">
+<div class="board-head">
+<div class="board-title"><h2 id="course-name">折返弯</h2><small>12 × 8 m</small></div>
 <div class="toolbar">
 <div id="tools">
 <button data-tool="wall"><i data-icon="pen"></i><span data-en="Wall">画墙</span></button>
@@ -22,14 +25,26 @@
 </div>
 <button id="undo" aria-label="撤销 Undo"><i data-icon="undo"></i><span data-en="Undo">撤销</span></button>
 </div>
+</div>
+<div class="ruler" aria-hidden="true"><span>0</span><span>2</span><span>4</span><span>6</span><span>8</span><span>10</span><span>12 m</span></div>
 <canvas id="map" width="1200" height="800" aria-label="路线编辑区 / Course editor"></canvas>
 <div class="legend">
 <span><b></b><span data-en="Plan">预定路线</span></span>
 <span><b></b><span data-en="Driven">行驶轨迹</span></span>
 <span><b></b><span data-en="Clearance">预留空间</span></span>
-<small>12 × 8 m</small></div>
+</div>
 <div class="scan-key"><label><input id="scan" type="checkbox" checked><span data-en="Show simulated lidar">显示模拟雷达</span></label>
 <span data-en="Brick-red dots · echoes　○ tracking target">砖红点为回波　○ 跟踪目标</span></div>
+<div class="transport"><div class="state"><strong id="status" role="status">正在准备</strong>
+<select id="rate" aria-label="播放速度 Playback speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></div>
+<div id="hint" aria-live="polite"></div>
+<div class="buttons">
+<button id="go" disabled></button>
+<button id="step" disabled title="50 ms"><span data-en="Step">单步</span></button>
+<button id="reset" aria-label="回到起点 Restart" title="回到起点 / Restart"><i data-icon="reset"></i></button>
+<button id="stop"><i data-icon="stop"></i><span data-en="Stop">急停</span></button>
+</div>
+</div>
 </section>
 <section class="settings">
 <h2 data-en="Course">选择地图</h2>
@@ -44,18 +59,10 @@
 <p data-en="Editing the map or speed returns the car to the start.">修改地图或车速后，小车会回到起点。</p>
 </section>
 <section class="console">
-<div class="state"><strong id="status" role="status">正在准备</strong>
-<select id="rate" aria-label="播放速度 Playback speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></div>
-<div id="hint" aria-live="polite"></div>
-<div class="buttons">
-<button id="go" disabled></button>
-<button id="step" disabled title="50 ms"><span data-en="Step">单步</span></button>
-<button id="reset" aria-label="回到起点 Restart" title="回到起点 / Restart"><i data-icon="reset"></i></button>
-<button id="stop"><i data-icon="stop"></i><span data-en="Stop">急停</span></button>
-</div>
+<h2 class="readout-title" data-en="Driving telemetry">行驶读数</h2>
 <div class="metrics">
-<div><span data-en="Speed command">速度指令</span><div><b id="velocity">0.00</b> m/s</div></div>
-<div><span data-en="Turn rate (+ left)">转弯快慢（左为正）</span><div><b id="turn">0</b> °/s</div></div>
+<div><span data-en="Speed command">速度指令</span><div><b id="velocity">0.00</b> m/s</div><div class="gauge" aria-hidden="true"><i id="speed-bar"></i></div></div>
+<div><span data-en="Turn rate (+ left)">转向角速度（左正）</span><div><b id="turn">0</b> °/s</div><div class="gauge signed" aria-hidden="true"><i id="turn-bar"></i></div></div>
 <div><span data-en="Travelled">行驶距离</span><div><b id="distance">0.00</b> m</div></div>
 <div><span data-en="Sim time">模拟用时</span><div><b id="time">0.0</b> s</div></div>
 <div><span data-en="To goal">距终点</span><div><b id="gap">—</b> m</div></div>

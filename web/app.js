@@ -70,12 +70,22 @@ function controls(){
     b.setAttribute("aria-pressed",chosen===i);
     b.disabled=!!stroke;
   });
+  const selected = $("presets").children[chosen];
+  $("course-name").textContent = selected?.textContent.trim() || (en ? "Custom course" : "自定义场地");
 }
 function paint(){
   drawCar(map,base,view,trail,$("scan").checked);
   $("velocity").textContent=(view.speed||0).toFixed(2);
   $("time").textContent=(view.time||0).toFixed(2);
   $("turn").textContent=view.yaw_rate==null?"—":(view.yaw_rate*180/Math.PI).toFixed(1);
+  const heading = view.pose ? view.pose[2] * 180 / Math.PI : null;
+  $("heading").textContent = heading == null ? "—" : Math.round(heading) + "°";
+  $("needle").style.visibility = heading == null ? "hidden" : "visible";
+  $("needle").style.transform = "rotate(" + (-heading || 0) + "deg)";
+  $("speed-bar").style.width = Math.min(100, Math.abs(view.speed || 0) / 0.60 * 100) + "%";
+  const turnFraction = Math.max(-1, Math.min(1, (view.yaw_rate || 0) / 1.5));
+  $("turn-bar").style.width = Math.abs(turnFraction) * 50 + "%";
+  $("turn-bar").style.left = (50 - Math.max(0, turnFraction) * 50) + "%";
   $("front").textContent=view.front==null?"—":(view.front>=3?"≥3.00":view.front.toFixed(2));
   $("distance").textContent=(view.distance||0).toFixed(2);
   $("gap").textContent=view.gap?.toFixed(2)??"—";
