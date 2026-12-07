@@ -1,4 +1,4 @@
-const aqua = "#4df4ce", gold = "#ffc265";
+const trailColor = "#282726", routeColor = "#b95a16";
 const point = ([x,y]) => [x*100,800-y*100];
 const center = ([x,y]) => [20*x+10,790-20*y];
 
@@ -24,44 +24,44 @@ export function drawCourse(canvas, scene, plan, mini=false) {
   canvas.height=mini?160:800;
   const c=canvas.getContext("2d");
   if (mini) c.scale(.2,.2);
-  c.fillStyle="#122938";
+  c.fillStyle="#f7f6f2";
   c.fillRect(0,0,1200,800);
   if (!mini) {
     for(let x=10;x<1200;x+=20)
-      for(let y=10;y<800;y+=20) disk(c,x,y,1.5,"#345162");
+      for(let y=10;y<800;y+=20) disk(c,x,y,1.5,"#d3cfc6");
     const tile=document.createElement("canvas");
     tile.width=tile.height=10;
     const t=tile.getContext("2d");
-    t.fillStyle="#203b4b";
+    t.fillStyle="#e7e4dd";
     t.fillRect(0,0,10,10);
-    line(t,[[0,10],[10,0]],"#304d5d",2);
+    line(t,[[0,10],[10,0]],"#ccc8bf",2);
     c.fillStyle=c.createPattern(tile,"repeat");
     for(const [x,y] of plan.margin || []) c.fillRect(20*x,780-20*y,20,20);
   }
   for(const [x,y] of scene.walls) {
-    c.fillStyle="#acc6d7";
+    c.fillStyle="#64615c";
     c.fillRect(20*x,780-20*y,mini?24:20,20);
     if(!mini) {
-      c.fillStyle="#809fb2";
+      c.fillStyle="#474541";
       c.fillRect(20*x,798-20*y,20,2);
     }
   }
   const points=(plan.path || []).map(point);
-  line(c,points,gold,mini?16:4,mini?[]:[11,10]);
+  line(c,points,routeColor,mini?16:4,mini?[]:[11,10]);
   if (!mini) for(let k=6;k<points.length-3;k+=10) {
     const [x,y]=points[k];
     c.save();
     c.translate(x,y);
     c.rotate(Math.atan2(points[k+1][1]-points[k-1][1],points[k+1][0]-points[k-1][0]));
-    line(c,[[-7,-8],[2,0],[-7,8]],gold,4);
+    line(c,[[-7,-8],[2,0],[-7,8]],routeColor,4);
     c.restore();
   }
-  for (const [cell,color,label] of [[scene.start,aqua,"A"],[scene.goal,gold,"B"]]) {
+  for (const [cell,color,label] of [[scene.start,trailColor,"A"],[scene.goal,routeColor,"B"]]) {
     const [x,y]=center(cell);
     disk(c,x,y,mini?37:41,color+"22");
     disk(c,x,y,mini?31:22,color);
     if(!mini) {
-      c.fillStyle="#102432";
+      c.fillStyle="#ffffff";
       c.font="bold 27px system-ui";
       c.textAlign="center";
       c.fillText(label,x,y+9);
@@ -80,34 +80,37 @@ export function drawCar(canvas, base, view, trace, showScan) {
     scan.ranges.forEach((r, i) => {
       const angle = scan.angle + i * scan.increment;
       const hit = point([scan.origin[0] + r*Math.cos(angle), scan.origin[1] + r*Math.sin(angle)]);
-      line(c, [origin, hit], "#85cfff33", 1.5);
-      if (r < 3) disk(c, ...hit, 4, "#88d4ff");
+      line(c, [origin, hit], "#625e552a", 1.5);
+      if (r < 3) {
+        disk(c, ...hit, 5, "#fff");
+        disk(c, ...hit, 3.5, "#9e3528");
+      }
     });
   }
   if(target) {
     const [x,y] = point(target);
-    c.strokeStyle = "#fff";
+    c.strokeStyle = "#554634";
     c.lineWidth = 3;
     c.beginPath();
     c.arc(x,y,9,0,2*Math.PI);
     c.stroke();
   }
   const path=trace.map(point);
-  line(c,path,aqua+"30",16);
-  line(c,path,aqua,5);
+  line(c,path,"#ffffffb3",12);
+  line(c,path,trailColor,5);
   c.translate(...point(pose));
   c.rotate(-pose[2]);
   // Enlarged icon for readability. The collision radius is defined in Python.
   function box(x,y,w,h,r,fill) {
     c.beginPath(); c.roundRect(x,y,w,h,r); c.fillStyle=fill; c.fill();
   }
-  for(const x of [-21,8]) for(const y of [-21,12]) box(x,y,15,9,3,"#050e18");
-  box(-30,-17,60,34,10,"#eafaff");
-  box(-18,-13,32,26,7,"#164054");
-  box(-13,-10,17,20,5,"#23b59f");
+  for(const x of [-21,8]) for(const y of [-21,12]) box(x,y,15,9,3,"#242321");
+  box(-30,-17,60,34,10,"#df9140");
+  box(-18,-13,32,26,7,"#514b44");
+  box(-13,-10,17,20,5,"#dad6cd");
   for (const y of [-12,5]) {
-    box(25,y,5,7,2,aqua);
-    box(-30,y,5,7,2,"#fd7156");
+    box(25,y,5,7,2,"#fff2c6");
+    box(-30,y,5,7,2,"#96392d");
   }
   c.restore();
 }

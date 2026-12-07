@@ -20,7 +20,7 @@ const messages = {
   planning:["规划中","正在寻找通往终点的路线。","Planning","Looking for a route to the goal."],
   drawing:["编辑中","松手后自动更新路线。","Editing","Release to update the route."],
   ready:["准备出发","点击开始，或在地图上拖动画墙。","Ready","Press Run or drag on the map to draw a wall."],
-  moving:["行驶中","观察弯道，绿色轨迹会偏离黄色虚线。","Driving","Watch the green trail diverge from the plan on turns."],
+  moving:["行驶中","橙色虚线表示规划路线，黑色实线表示行驶轨迹。","Driving","The orange dashed line shows the plan. The black line shows the driven path."],
   paused:["已暂停","单步推进 0.05 秒，观察这一步的指令与测距。","Paused","Step forward 0.05 seconds to inspect the command and scan."],
   done:["到达终点","已进入终点周围 12 厘米范围。试试换个车速。","Arrived","Within 12 cm of the goal. Try another speed."],
   same:["起终点重合","移动起点或终点，让它们分开。","Same position","Move the start or the goal."],
