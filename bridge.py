@@ -3,11 +3,12 @@ import json
 import math
 
 from smartcar_kit.control import PursuitConfig
-from smartcar_kit.messages import Pose2D
+from smartcar_kit.messages import Pose2D, Velocity
 from smartcar_kit.mission import Event
 from smartcar_kit.planning import GridMap, astar
 from smartcar_kit.runtime import RobotRuntime
 from smartcar_kit.simulation import DemoConfig, collision, demo_world, move, scan_world
+from vehicle import Setup, Vehicle, cross_track_error
 
 
 def scenes():
@@ -21,7 +22,10 @@ def scenes():
 
 class Drive:
     def plan(self, scene):
-        cfg = self.cfg = DemoConfig(speed=scene['speed'])
+        setup = Setup(**scene.get('physics', {}))
+        self.car = Vehicle(setup) if 'physics' in scene else None
+        self.braking_for = None
+        cfg = self.cfg = DemoConfig(speed=scene['speed'], lookahead=setup.lookahead)
         self.grid = GridMap(60, 40, cfg.resolution, frozenset(map(tuple, scene['walls'])))
         a, b = tuple(scene['start']), tuple(scene['goal'])
         inflated = self.grid.inflate(cfg.planning_clearance)
@@ -34,6 +38,7 @@ class Drive:
         except ValueError:
             return dict(result, status='unreachable')
         path = [self.grid.world(cell) for cell in cells]
+        self.path = path
         self.goal = path[-1]
         self.robot = RobotRuntime(path, PursuitConfig(cruise_speed=cfg.speed, lookahead=cfg.lookahead))
         self.robot.event(Event.ARM)
@@ -42,6 +47,9 @@ class Drive:
         self.pose = Pose2D(*path[0], yaw)
         self.ticks = 0
         self.distance = self.speed = self.yaw_rate = 0.0
+        self.command = Velocity()
+        self.error = self.peak = self.sum_squared = 0.
+        self.limited = 0
         self.target = None
         self.scan = scan_world(self.grid, self.pose, 0)
         self.scan_pose = self.pose
@@ -54,6 +62,10 @@ class Drive:
         front = [r for i, r in enumerate(scan.ranges)
                  if abs(scan.angle_min + i * scan.angle_increment) <= math.pi / 4]
         return dict(status=self.status, pose=[p.x, p.y, p.yaw],
+                    steer=math.degrees(self.car.angle) if self.car else None,
+                    request=self.command.speed, peak=self.peak, error=self.error,
+                    rms=math.sqrt(self.sum_squared / max(1, self.ticks)),
+                    limited=self.limited*self.cfg.dt, braking=self.braking_for,
                     yaw_rate=self.yaw_rate, target=self.target, front=min(front),
                     scan=dict(origin=[self.scan_pose.x, self.scan_pose.y],
                               angle=self.scan_pose.yaw + scan.angle_min,
@@ -61,8 +73,15 @@ class Drive:
                     time=self.ticks*self.cfg.dt, distance=self.distance, speed=self.speed,
                     gap=math.dist((p.x, p.y), self.goal))
 
+    def ideal_step(self, p, dt):
+        for sub in range(1, 6):
+            q = move(p, self.command, dt*sub/5)
+            if collision(self.grid, q, self.cfg.robot_radius):
+                return p, 0., True
+        return q, math.hypot(q.x-p.x, q.y-p.y), False
+
     def advance(self, count):
-        trace = []
+        trace, rows = [], []
         dt = self.cfg.dt
         for _ in range(count):
             if self.status not in ('ready', 'moving'):
@@ -71,36 +90,46 @@ class Drive:
             p = self.pose
             self.scan_pose = p
             self.scan = scan_world(self.grid, p, now)
-            out = self.robot.step(p, pose_stamp=now, scan=self.scan,
-                                  now=now, dt=dt)
-            self.speed = out.result.command.speed
-            self.yaw_rate = out.result.command.yaw_rate
-            self.target = out.target
-            if out.state == 'completed' or out.result.reason != 'ok':
-                self.status = 'done' if out.state == 'completed' else out.result.reason
-                break
-            # Only nearby cells can touch the disk during a single 50 ms step.
-            x, y = self.grid.cell(p.x, p.y)
-            reach = math.ceil((self.cfg.robot_radius + abs(self.speed)*dt)/self.grid.resolution)
-            near = {(i, j) for i in range(x-reach, x+reach+1)
-                    for j in range(y-reach, y+reach+1)} & self.grid.blocked
-            local = GridMap(60, 40, self.grid.resolution, near)
-            for sub in range(1, 6):
-                q = move(p, out.result.command, dt*sub/5)
-                if collision(local, q, self.cfg.robot_radius):
-                    self.status, self.speed, self.yaw_rate = 'contact', 0, 0
-                    return dict(self.snapshot(), trace=trace)
+            if self.braking_for is None:
+                out = self.robot.step(p, pose_stamp=now, scan=self.scan, now=now, dt=dt)
+                self.command, self.target = out.result.command, out.target
+                if out.state == 'completed' or out.result.reason != 'ok':
+                    self.braking_for = 'done' if out.state == 'completed' else out.result.reason
+                    self.command = Velocity()
+            if self.car:
+                q, travel, hit = self.car.step(self.grid, p, self.command, dt)
+                self.speed, self.yaw_rate = self.car.speed, self.car.yaw_rate
+                self.limited += int(self.car.skid)
+            else:
+                self.speed, self.yaw_rate = self.command.speed, self.command.yaw_rate
+                if self.braking_for:
+                    self.status = self.braking_for
+                    break
+                q, travel, hit = self.ideal_step(p, dt)
             self.pose = q
-            self.distance += math.hypot(q.x-p.x, q.y-p.y)
+            self.distance += travel
             self.ticks += 1
             trace.append([q.x, q.y])
+            self.error = cross_track_error(q, self.path)
+            self.peak = max(self.peak, self.error)
+            self.sum_squared += self.error**2
+            rows.append([self.ticks*dt, q.x, q.y, q.yaw, self.command.speed, self.speed,
+                         self.yaw_rate, math.degrees(self.car.angle) if self.car else None,
+                         self.error, int(self.car is not None and self.car.skid)])
             self.status = 'moving'
-            if self.ticks >= 6000:
+            if hit:
+                self.status, self.speed, self.yaw_rate = 'contact', 0., 0.
+            elif self.braking_for and self.car.stopped:
+                self.status = self.braking_for
+                if self.status == 'done' and math.dist((q.x, q.y), self.goal) > .12:
+                    self.status = 'overshoot'
+            elif self.ticks >= 6000:
                 self.status, self.speed, self.yaw_rate = 'timeout', 0, 0
-        return dict(self.snapshot(), trace=trace)
+        return dict(self.snapshot(), trace=trace, rows=rows)
 
     def stop(self):
         self.robot.emergency_stop()
+        self.command = Velocity()
         self.status, self.speed, self.yaw_rate = 'estop', 0, 0
         return self.snapshot()
 

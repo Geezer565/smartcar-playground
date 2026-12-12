@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SmartCar Playground · 智能车实验场</title>
+<title>SmartCar Playground · 智能车三维仿真与调参</title>
 <meta name="description" content="画地图、规划路线，观察小车如何转弯与停车。An interactive robot simulator powered by SmartCar Kit.">
 <link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
 </head>
@@ -10,12 +10,27 @@
 <header><img width="36" height="36" src="mark.svg" alt=""><strong>SmartCar <span>Playground</span></strong>
 <nav><button id="lang">EN</button><a href="https://github.com/Geezer565/smartcar-playground">GitHub ↗</a></nav></header>
 <main>
-<div class="intro"><div><h1 data-en="Driving playground">智能车实验场</h1><p data-en="Edit the course and inspect the car’s response at each turn.">编辑场地，观察小车在每个弯道的轨迹和转向。</p></div>
-<div class="heading-meter"><span class="dial" aria-hidden="true"><i id="needle"></i></span><div><span data-en="Heading · east = 0°">车头朝向 · 向右为 0°</span><strong id="heading">—</strong></div></div></div>
+<div class="intro"><div><h1 data-en="Driving simulator">智能车仿真实验场</h1><p data-en="Tune the steering response and compare runs on the same course.">调整车辆响应，在同一场地对比两次行驶的轨迹和偏差。</p></div>
+<div class="heading-meter"><span class="dial" aria-hidden="true"><i id="needle"></i></span><div><span data-en="Heading in map frame">车头朝向 · 地图坐标</span><strong id="heading">—</strong></div></div></div>
 <div class="layout">
 <section class="board">
 <div class="board-head">
 <div class="board-title"><h2 id="course-name">折返弯</h2><small>12 × 8 m</small></div>
+<div id="views" role="group" aria-label="视角 View">
+<button data-view="overview" data-en="3D">3D 全景</button>
+<button data-view="follow" data-en="Chase">跟车</button>
+<button data-view="driver" data-en="Driver">车载</button>
+<button data-view="flat" data-en="2D edit">2D 编辑</button>
+</div>
+</div>
+<div class="stage">
+<canvas id="world" aria-label="三维场地 3D course" hidden></canvas>
+<div class="camera-controls" hidden>
+<span data-en="Drag to orbit">拖动旋转</span>
+<button id="farther" aria-label="缩小 Zoom out">−</button>
+<button id="home" data-en="Fit">复位</button>
+<button id="closer" aria-label="放大 Zoom in">+</button>
+</div>
 <div class="toolbar">
 <div id="tools">
 <button data-tool="wall"><i data-icon="pen"></i><span data-en="Wall">画墙</span></button>
@@ -25,13 +40,15 @@
 </div>
 <button id="undo" aria-label="撤销 Undo"><i data-icon="undo"></i><span data-en="Undo">撤销</span></button>
 </div>
-</div>
 <div class="ruler" aria-hidden="true"><span>0</span><span>2</span><span>4</span><span>6</span><span>8</span><span>10</span><span>12 m</span></div>
 <canvas id="map" width="1200" height="800" aria-label="路线编辑区 / Course editor"></canvas>
+</div>
+<p id="fallback" hidden data-en="3D unavailable in this browser. Use 2D for the same simulation and comparisons.">浏览器暂时无法显示三维画面，二维视图仍可调参和比较结果。</p>
 <div class="legend">
 <span><b></b><span data-en="Plan">预定路线</span></span>
 <span><b></b><span data-en="Driven">行驶轨迹</span></span>
 <span><b></b><span data-en="Clearance">预留空间</span></span>
+<span id="ref-key" hidden><b></b><span data-en="Reference">基准轨迹</span></span>
 </div>
 <div class="scan-key"><label><input id="scan" type="checkbox" checked><span data-en="Show simulated lidar">显示模拟雷达</span></label>
 <span data-en="Brick-red dots · echoes　○ tracking target">砖红点为回波　○ 跟踪目标</span></div>
@@ -56,18 +73,42 @@
 <h2><label for="speed" data-en="Cruise speed">巡航速度</label><output id="setSpeed"></output></h2>
 <input id="speed" type="range" min="0.20" max="0.60" value="0.45" step="0.05">
 <div class="ends"><span>0.20 m/s</span><span>0.60 m/s</span></div>
-<p data-en="Editing the map or speed returns the car to the start.">修改地图或车速后，小车会回到起点。</p>
+<label class="model"><input type="checkbox" id="physics" checked><span data-en="Vehicle response">模拟底盘响应</span></label>
+<div id="params"></div>
+<details id="advanced">
+<summary data-en="Chassis &amp; surface">底盘与路面参数</summary>
+<div id="extra"></div>
+</details>
+<button id="defaults" data-en="Restore tuning defaults">恢复默认参数</button>
+<p data-en="Edits reset the run. These are example settings for a flat course.">修改参数会返回起点。默认值用于平地模拟，未经实车标定。</p>
 </section>
 <section class="console">
 <h2 class="readout-title" data-en="Driving telemetry">行驶读数</h2>
 <div class="metrics">
-<div><span data-en="Speed command">速度指令</span><div><b id="velocity">0.00</b> m/s</div><div class="gauge" aria-hidden="true"><i id="speed-bar"></i></div></div>
+<div><span data-en="Vehicle speed">模拟车速</span><div><b id="velocity">0.00</b> m/s</div><div class="gauge" aria-hidden="true"><i id="speed-bar"></i></div></div>
 <div><span data-en="Turn rate (+ left)">转向角速度（左正）</span><div><b id="turn">0</b> °/s</div><div class="gauge signed" aria-hidden="true"><i id="turn-bar"></i></div></div>
 <div><span data-en="Travelled">行驶距离</span><div><b id="distance">0.00</b> m</div></div>
 <div><span data-en="Sim time">模拟用时</span><div><b id="time">0.0</b> s</div></div>
 <div><span data-en="To goal">距终点</span><div><b id="gap">—</b> m</div></div>
 <div><span data-en="Front range (±45°)">前方测距（±45°）</span><div><b id="front">—</b> m</div></div>
+<div><span data-en="Steering">前轮转角</span><div><b id="steer">—</b> °</div></div>
+<div><span data-en="Path error">当前偏差</span><div><b id="error">—</b> cm</div></div>
 </div>
+</section>
+<section class="analysis">
+<div class="split"><h2 data-en="Run comparison">调参对比</h2>
+<div class="actions">
+<button id="pin" disabled data-en="Use as reference">设为基准</button>
+<button id="export" disabled data-en="Export CSV">导出 CSV</button>
+<button id="clear" hidden data-en="Clear">清除基准</button>
+</div></div>
+<p id="tip" data-en="Run once, pin the result, then change command delay from 50 to 300 ms and run again.">先完成一次行驶并设为基准，再把指令延迟从 50 调到 300 毫秒，重新运行。</p>
+<div class="plot-caption"><span data-en="Path error · cm">偏离路线 · cm</span><span data-en="Time · s">时间 · s</span></div>
+<canvas id="plot" aria-label="行驶偏差随时间变化 Path error versus time"></canvas>
+<div class="results"><table>
+<thead><tr><th data-en="Run">组别</th><th data-en="Result">状态</th><th data-en="Time">用时</th><th data-en="Peak">最大偏差</th><th data-en="RMS">均方根偏差</th><th data-en="Grip limit">转弯受限</th></tr></thead>
+<tbody id="runs"></tbody></table></div>
+<p id="changes"></p>
 </section>
 </div>
 </main>

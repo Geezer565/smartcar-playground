@@ -19,7 +19,7 @@ function disk(c,x,y,r,color) {
   c.arc(x,y,r,0,Math.PI*2);
   c.fill();
 }
-export function drawCourse(canvas, scene, plan, mini=false) {
+export function drawCourse(canvas, scene, plan, mini=false, mode="flat") {
   canvas.width=mini?240:1200;
   canvas.height=mini?160:800;
   const c=canvas.getContext("2d");
@@ -37,6 +37,12 @@ export function drawCourse(canvas, scene, plan, mini=false) {
     line(t,[[0,10],[10,0]],"#ccc8bf",2);
     c.fillStyle=c.createPattern(tile,"repeat");
     for(const [x,y] of plan.margin || []) c.fillRect(20*x,780-20*y,20,20);
+    if(mode!=="flat") {
+      c.fillStyle="#40372528";
+      c.beginPath();
+      for(const [x,y] of scene.walls) c.rect(20*x+12,780-20*y-17,22,24);
+      c.fill();
+    }
   }
   for(const [x,y] of scene.walls) {
     c.fillStyle="#64615c";
@@ -46,7 +52,7 @@ export function drawCourse(canvas, scene, plan, mini=false) {
       c.fillRect(20*x,798-20*y,20,2);
     }
   }
-  const points=(plan.path || []).map(point);
+  const points=(mode==="follow" || mode==="driver") ? [] : (plan.path || []).map(point);
   line(c,points,routeColor,mini?16:4,mini?[]:[11,10]);
   if (!mini) for(let k=6;k<points.length-3;k+=10) {
     const [x,y]=points[k];
@@ -69,10 +75,11 @@ export function drawCourse(canvas, scene, plan, mini=false) {
   }
 }
 
-export function drawCar(canvas, base, view, trace, showScan) {
+export function drawCar(canvas, base, view, trace, showScan, mode, reference=[]) {
   const {pose, scan, target} = view;
   const c=canvas.getContext("2d");
   c.drawImage(base,0,0);
+  if (reference.length) line(c, reference.map(point), "#974963", 9, [13,9]);
   if(!pose) return;
   c.save();
   if (showScan && scan) {
@@ -87,7 +94,7 @@ export function drawCar(canvas, base, view, trace, showScan) {
       }
     });
   }
-  if(target) {
+  if(target && (mode==="flat" || mode==="overview")) {
     const [x,y] = point(target);
     c.strokeStyle = "#554634";
     c.lineWidth = 3;
@@ -96,8 +103,12 @@ export function drawCar(canvas, base, view, trace, showScan) {
     c.stroke();
   }
   const path=trace.map(point);
-  line(c,path,"#ffffffb3",12);
+  line(c,path,"#ffffff70",7);
   line(c,path,trailColor,5);
+  if (mode!=="flat") {
+    c.restore();
+    return;
+  }
   c.translate(...point(pose));
   c.rotate(-pose[2]);
   // Enlarged icon for readability. The collision radius is defined in Python.

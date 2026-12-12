@@ -1,5 +1,6 @@
 import presets from "./presets.js";
 import {drawCourse, drawCar} from "./draw.js";
+import {mountBench, settings, Comparison} from "./bench.js";
 
 const $ = id => document.getElementById(id);
 const map = $("map"), base = document.createElement("canvas");
@@ -19,7 +20,8 @@ const messages = {
   boot:["准备中","首次打开需要下载模拟程序。现在就可以画地图。","Getting ready","Loading the simulator. You can already edit the map."],
   planning:["规划中","正在寻找通往终点的路线。","Planning","Looking for a route to the goal."],
   drawing:["编辑中","松手后自动更新路线。","Editing","Release to update the route."],
-  ready:["准备出发","点击开始，或在地图上拖动画墙。","Ready","Press Run or drag on the map to draw a wall."],
+  ready:["准备出发","开始行驶，或切换到 2D 编辑场地。","Ready","Run the course or edit the map in 2D."],
+  overshoot:["停车超出范围","停车点距目标超过 12 厘米。请降低速度或缩短延迟。","Missed goal","Stopped beyond the 12 cm tolerance. Reduce speed or delay."],
   moving:["行驶中","橙色虚线表示规划路线，黑色实线表示行驶轨迹。","Driving","The orange dashed line shows the plan. The black line shows the driven path."],
   paused:["已暂停","单步推进 0.05 秒，观察这一步的指令与测距。","Paused","Step forward 0.05 seconds to inspect the command and scan."],
   done:["到达终点","已进入终点周围 12 厘米范围。试试换个车速。","Arrived","Within 12 cm of the goal. Try another speed."],
@@ -28,9 +30,9 @@ const messages = {
   unreachable:["路线不通","用橡皮擦开一条至少 5 格宽的通道。","No route","Erase a gap at least five cells wide."],
   obstacle:["保护停车","靠障碍太近。请降低车速或拓宽弯道。","Protective stop","Too close to an obstacle. Slow down or widen the turn."],
   target_behind:["转弯受阻","下一个目标已经在车后。试试放宽急弯。","Turn blocked","The next target is behind the car. Widen the bend."],
-  contact:["碰撞风险","下一步会碰到障碍。请拓宽路线。","Collision risk","The next step would hit an obstacle. Widen the course."],
+  contact:["发生碰撞","车身触及障碍，模拟停在接触前一刻。","Collision","Simulation frozen just before body contact."],
   timeout:["用时过长","已模拟 5 分钟，请缩短路线。","Time limit","Five simulated minutes elapsed. Try a shorter course."],
-  estop:["已急停","本次行驶已结束。回到起点才能重新开始。","Stopped","This run has ended. Reset to start again."],
+  estop:["已急停","立即结束模拟。该操作不测量制动距离。","Stopped","Simulation interrupted. Reset to restart."],
   error:["加载或运行失败","请检查网络，用新版浏览器刷新页面。","Simulator error","Check your connection and reload in a recent browser."]
 };
 let en = location.hash === "#en";
@@ -42,10 +44,16 @@ function language(){
     el.textContent=en?el.dataset.en:el.dataset.zh;
   }
 }
-language();
-$("lang").onclick=()=>{en=!en;language();controls()};
 let scene, chosen, tool, stroke, view, trail;
 let state="boot", ready=false, broken=false, worker;
+let mode="flat", world, model, route;
+const comparison=new Comparison(paint);
+mountBench(()=>{
+  scene.speed=Number($("speed").value);
+  plan();
+});
+language();
+$("lang").onclick=()=>{en=!en;language();controls();paint()};
 let id=0, waiting=false, timer, nextDue, queued=false;
 const history=[];
 const available=["ready","moving","paused","done","estop"];
@@ -66,15 +74,23 @@ function controls(){
   $("undo").disabled=!history.length || !!stroke;
   $("reset").disabled=!!stroke;
   $("speed").disabled=!!stroke;
+  for(const input of document.querySelectorAll(".settings input, #defaults, #views button")) {
+    input.disabled=!!stroke || (input.dataset.view && input.dataset.view!=="flat" && !world);
+  }
   [...$("presets").children].forEach((b,i)=>{
     b.setAttribute("aria-pressed",chosen===i);
     b.disabled=!!stroke;
   });
   const selected = $("presets").children[chosen];
   $("course-name").textContent = selected?.textContent.trim() || (en ? "Custom course" : "自定义场地");
+  comparison.update(view,key,messages,en);
 }
 function paint(){
-  drawCar(map,base,view,trail,$("scan").checked);
+  drawCar(map,base,view,trail,$("scan").checked,mode,comparison.path());
+  if(mode!=="flat") world.draw(view,scene,mode,model.physics?.wheelbase??.16,route.path);
+  $("steer").textContent=view.steer==null?"—":view.steer.toFixed(1);
+  $("error").textContent=view.error==null?"—":(view.error*100).toFixed(1);
+  comparison.update(view,state,messages,en);
   $("velocity").textContent=(view.speed||0).toFixed(2);
   $("time").textContent=(view.time||0).toFixed(2);
   $("turn").textContent=view.yaw_rate==null?"—":(view.yaw_rate*180/Math.PI).toFixed(1);
@@ -93,7 +109,8 @@ function paint(){
 function preview(result){
   view=result;
   trail=result.pose?[result.pose]:[];
-  drawCourse(base,scene,result);
+  route={path:result.path||[],margin:result.margin};
+  drawCourse(base,scene,route,false,mode);
   paint();
 }
 function send(action,payload=null){worker.postMessage({id,action,payload})}
@@ -106,11 +123,13 @@ function plan(run=false){
   invalidate();
   state="planning";
   queued=run;
+  model=settings();
+  comparison.reset(scene,model);
   $("speed").value=scene.speed;
   $("setSpeed").value=scene.speed.toFixed(2)+" m/s";
   preview(presets[chosen]?.preview??{});
   controls();
-  if(ready) send("plan",scene);
+  if(ready) send("plan",{...scene,...model});
 }
 function remember(){
   history.push({scene:structuredClone(scene),chosen});
@@ -180,6 +199,7 @@ function receive({data}){
     waiting=false;
     view=r;
     if(r.trace)trail.push(...r.trace);
+    if(r.rows)comparison.rows.push(...r.rows);
     if(state!=="estop" && r.status!=="moving")state=r.status;
     paint();
     if(state==="moving"){
@@ -241,6 +261,31 @@ map.onlostpointercapture=e=>{
   plan();
 };
 preset(0);
+function chooseView(next) {
+  mode=next;
+  drawCourse(base,scene,route,false,mode);
+  document.querySelector(".stage").classList.toggle("spatial",mode!=="flat");
+  $("world").hidden=mode==="flat";
+  document.querySelector(".camera-controls").hidden=mode!=="overview";
+  for(const b of $("views").children) b.setAttribute("aria-pressed",b.dataset.view===mode);
+  paint();
+}
+for(const b of $("views").children) b.onclick=()=>chooseView(b.dataset.view);
+for(const [id,delta] of [["closer",.25],["farther",-.25],["home",0]]) {
+  $(id).onclick=()=>world.zoom(delta);
+}
+function fallback() {
+  world=null;
+  $("fallback").hidden=false;
+  chooseView("flat");
+  controls();
+}
+chooseView("flat");
+import("./world.js").then(({createWorld})=>{
+  world=createWorld($("world"),map,fallback);
+  if(!stroke && !history.length && !view.time) chooseView("overview");
+  controls();
+}).catch(fallback);
 try{
   worker=new Worker("worker.js");
   worker.onmessage=receive;
