@@ -1,7 +1,7 @@
 async function boot() {
-  importScripts("./runtime/pyodide.js");
+  if (!self.offlineRoot) importScripts("./runtime/pyodide.js");
   const [py, response] = await Promise.all([
-    loadPyodide({indexURL: new URL("runtime/", location.href).href}),
+    loadPyodide({indexURL: self.offlineRoot || new URL("runtime/", location.href).href}),
     fetch("kit.zip")
   ]);
   if (!response.ok) throw new Error(response.status);

@@ -32,6 +32,9 @@ delayed = drive.advance(1200)
 assert normal['status'] == delayed['status'] == 'done'
 assert normal['speed'] == delayed['speed'] == 0
 assert delayed['peak'] > normal['peak'] > 0
+drive.plan(dict(slalom, physics={'grip': None}))
+unlimited = drive.advance(1200)
+assert unlimited['status'] == 'done' and unlimited['limited'] == 0
 
 # The front overhang touches a wall before the rear axle does.
 grid = GridMap(20, 20, .2, frozenset({(6, 5)}))

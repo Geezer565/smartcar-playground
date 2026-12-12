@@ -16,16 +16,18 @@ class Setup:
     delay: int = 50          # ms, in controller periods
     acceleration: float = 0.65
     braking: float = 0.85
-    grip: float = 0.8
+    grip: float | None = 0.8  # None disables the combined traction limit
     lookahead: float = 0.42  # m
 
     def __post_init__(self):
         for value, lo, hi in ((self.wheelbase, .1, .30), (self.limit, 10, 45),
                               (self.rate, 30, 360), (self.delay, 0, 400),
                               (self.acceleration, .1, 1.5), (self.braking, .1, 2),
-                              (self.grip, .03, 1), (self.lookahead, .2, 1.2)):
+                              (self.lookahead, .2, 1.2)):
             if not lo <= value <= hi:
                 raise ValueError("parameter outside the test range")
+        if self.grip is not None and not .03 <= self.grip <= 1:
+            raise ValueError("grip outside the test range")
         if self.delay % 50:
             raise ValueError("delay must be a multiple of 50 ms")
 
@@ -69,7 +71,7 @@ class Vehicle:
         requested, target = self.drive.convert(self.queue.popleft())
         h = dt / 5
         max_delta = math.radians(self.setup.rate)*h
-        grip = self.setup.grip * 9.81
+        grip = math.inf if self.setup.grip is None else self.setup.grip * 9.81
         travel = 0.
         self.skid = False
         for _ in range(5):

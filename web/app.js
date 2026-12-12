@@ -17,8 +17,10 @@ for(const i of document.querySelectorAll("[data-icon]")) {
   i.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[i.dataset.icon]+'"/></svg>';
 }
 const messages = {
-  boot:["准备中","首次打开需要下载模拟程序。现在就可以画地图。","Getting ready","Loading the simulator. You can already edit the map."],
+  boot:["准备中","正在加载仿真程序，可以先编辑地图。","Getting ready","Loading the simulator. You can already edit the map."],
+  slow:["加载较慢","可以继续等待或重试。网络较慢时可下载离线版，解压后双击打开。","Still loading","Wait or retry. For offline use, download and unzip the simulator."],
   planning:["规划中","正在寻找通往终点的路线。","Planning","Looking for a route to the goal."],
+  incomplete:["待填写","请填写六项有效参数，或切回通用示例。","Missing settings","Complete the six required fields or switch to Example."],
   drawing:["编辑中","松手后自动更新路线。","Editing","Release to update the route."],
   ready:["准备出发","开始行驶，或切换到 2D 编辑场地。","Ready","Run the course or edit the map in 2D."],
   overshoot:["停车超出范围","停车点距目标超过 12 厘米。请降低速度或缩短延迟。","Missed goal","Stopped beyond the 12 cm tolerance. Reduce speed or delay."],
@@ -33,7 +35,7 @@ const messages = {
   contact:["发生碰撞","车身触及障碍，模拟停在接触前一刻。","Collision","Simulation frozen just before body contact."],
   timeout:["用时过长","已模拟 5 分钟，请缩短路线。","Time limit","Five simulated minutes elapsed. Try a shorter course."],
   estop:["已急停","立即结束模拟。该操作不测量制动距离。","Stopped","Simulation interrupted. Reset to restart."],
-  error:["加载或运行失败","请检查网络，用新版浏览器刷新页面。","Simulator error","Check your connection and reload in a recent browser."]
+  error:["加载或运行失败","请重试，或用新版 Chrome、Edge 打开解压后的离线版。","Simulator error","Retry or open the unzipped offline file in a recent Chrome or Edge browser."]
 };
 let en = location.hash === "#en";
 function language(){
@@ -45,7 +47,7 @@ function language(){
   }
 }
 let scene, chosen, tool, stroke, view, trail;
-let state="boot", ready=false, broken=false, worker;
+let state="boot", ready=false, broken=false, worker, slow=false, loadTimer;
 let mode="flat", world, model, route;
 const comparison=new Comparison(paint);
 mountBench(()=>{
@@ -58,15 +60,16 @@ let id=0, waiting=false, timer, nextDue, queued=false;
 const history=[];
 const available=["ready","moving","paused","done","estop"];
 function controls(){
-  const key=broken?"error":!ready?"boot":state;
+  const key=broken?"error":!ready?(slow?"slow":"boot"):state;
   const pair=messages[key] || messages.error;
   const [title,hint]=pair.slice(en?2:0);
   if($("status").textContent!==title) $("status").textContent=title;
   if($("hint").textContent!==hint) $("hint").textContent=hint;
   $("status").classList.toggle("warn",!["ready","moving","paused","done","planning","drawing","boot"].includes(key));
-  $("go").disabled=!available.includes(key);
+  $("go").disabled=!available.includes(key) && !broken && !slow;
   $("step").disabled=waiting || !["ready","paused"].includes(key);
   $("go").textContent=({
+    error:["重新加载","Retry"],slow:["重新加载","Retry"],
     moving:["Ⅱ 暂停","Ⅱ Pause"],paused:["▶ 继续","▶ Resume"],
     done:["↻ 再跑一次","↻ Run again"],estop:["↻ 回到起点","↻ Reset"]
   }[key]||["▶ 开始行驶","▶ Run"])[+en];
@@ -74,9 +77,14 @@ function controls(){
   $("undo").disabled=!history.length || !!stroke;
   $("reset").disabled=!!stroke;
   $("speed").disabled=!!stroke;
-  for(const input of document.querySelectorAll(".settings input, #defaults, #views button")) {
+  for(const input of document.querySelectorAll(".settings input, .profiles button, #clear-values, #defaults, #views button")) {
     input.disabled=!!stroke || (input.dataset.view && input.dataset.view!=="flat" && !world);
   }
+  const first=$("measurements").querySelector("input:invalid");
+  $("validation").textContent=first ? first.labels[0].querySelector("span span").textContent+" · "+
+    (first.validity.valueMissing ? (en?"Required":"请填写") :
+    first.validity.stepMismatch ? (en?"Use multiples of 50 ms":"请填写 50 的倍数") :
+    (en?"Check the range":"请检查数值范围")) : "";
   [...$("presets").children].forEach((b,i)=>{
     b.setAttribute("aria-pressed",chosen===i);
     b.disabled=!!stroke;
@@ -87,7 +95,7 @@ function controls(){
 }
 function paint(){
   drawCar(map,base,view,trail,$("scan").checked,mode,comparison.path());
-  if(mode!=="flat") world.draw(view,scene,mode,model.physics?.wheelbase??.16,route.path);
+  if(mode!=="flat") world.draw(view,scene,mode,model?.physics?.wheelbase??.16,route.path);
   $("steer").textContent=view.steer==null?"—":view.steer.toFixed(1);
   $("error").textContent=view.error==null?"—":(view.error*100).toFixed(1);
   comparison.update(view,state,messages,en);
@@ -127,9 +135,10 @@ function plan(run=false){
   comparison.reset(scene,model);
   $("speed").value=scene.speed;
   $("setSpeed").value=scene.speed.toFixed(2)+" m/s";
-  preview(presets[chosen]?.preview??{});
+  if(!model) state="incomplete";
+  preview(model ? presets[chosen]?.preview??{} : {});
   controls();
-  if(ready) send("plan",{...scene,...model});
+  if(ready && model) send("plan",{...scene,...model});
 }
 function remember(){
   history.push({scene:structuredClone(scene),chosen});
@@ -164,7 +173,7 @@ function run(){
   controls();
   tick();
 }
-$("go").onclick=run;
+$("go").onclick=()=>broken || slow ? startWorker() : run();
 $("scan").onchange=paint;
 $("step").onclick=()=>{
   state="paused";
@@ -184,6 +193,8 @@ document.addEventListener("visibilitychange",()=>{
 function receive({data}){
   if(data.error)return fail(data.error);
   if(data.action==="boot"){
+    clearTimeout(loadTimer);
+    slow=false;
     ready=true;
     if(!stroke)plan();
     else controls();
@@ -211,6 +222,9 @@ function receive({data}){
 }
 function fail(error){
   console.error(error);
+  clearTimeout(loadTimer);
+  worker?.terminate();
+  ready=slow=false;
   broken=true;
   invalidate();
   controls();
@@ -258,6 +272,8 @@ map.onpointerup=edit;
 map.onlostpointercapture=e=>{
   if(stroke?.pointer!==e.pointerId)return;
   stroke=null;
+  // Re-enable the form before reading validity after a map edit.
+  controls();
   plan();
 };
 preset(0);
@@ -286,8 +302,16 @@ import("./world.js").then(({createWorld})=>{
   if(!stroke && !history.length && !view.time) chooseView("overview");
   controls();
 }).catch(fallback);
-try{
-  worker=new Worker("worker.js");
-  worker.onmessage=receive;
-  worker.onerror=fail;
-}catch(error){fail(error)}
+function startWorker(){
+  clearTimeout(loadTimer);
+  worker?.terminate();
+  ready=slow=broken=false;
+  plan();
+  try{
+    worker=new Worker(window.offlineWorker || "worker.js");
+    worker.onmessage=receive;
+    worker.onerror=fail;
+    loadTimer=setTimeout(()=>{slow=true;controls()},12000);
+  }catch(error){fail(error)}
+}
+startWorker();

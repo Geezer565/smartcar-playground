@@ -23,8 +23,28 @@ export function mountBench(restart) {
     };
     control.oninput();
     control.onchange=restart;
-    $(key==="lookahead" || key==="delay" ? "params" : "extra").append(label);
+    $(key==="lookahead" ? "tracking" : key==="delay" ? "params" : "extra").append(label);
+    if(key==="lookahead") continue;
+    const row=document.createElement("label");
+    row.className="measurement";
+    row.innerHTML=`<span><span data-en="${en}">${zh}</span><small>${min} – ${max} ${unit}</small></span>
+      <input id="measure-${key}" type="number" autocomplete="off" placeholder="—"
+        min="${min}" max="${max}" step="${key==="delay"?50:"any"}" ${key==="grip"?"":"required"}>`;
+    $("measurements").append(row);
   }
+  $("measurements").oninput=restart;
+  $("clear-values").onclick=()=>{
+    for(const input of $("measurements").querySelectorAll("input")) input.value="";
+    restart();
+  };
+  for (const id of ["demo","custom"]) $(id).onclick=()=>{
+    if($(id).getAttribute("aria-pressed")==="true") return;
+    $("demo").setAttribute("aria-pressed",id==="demo");
+    $("custom").setAttribute("aria-pressed",id==="custom");
+    $("example").hidden=id!=="demo";
+    $("personal").hidden=id!=="custom";
+    restart();
+  };
   $("physics").onchange=restart;
   $("defaults").onclick=()=>{
     for(const [key] of parameters) {
@@ -39,10 +59,19 @@ export function mountBench(restart) {
 }
 
 export function settings() {
-  $("params").hidden=$("advanced").hidden=!$("physics").checked;
+  $("response").hidden=!$("physics").checked;
   if (!$("physics").checked) return {};
   const physics={};
-  for(const [key] of parameters) physics[key]=Number($("tune-"+key).value);
+  const personal=!$("personal").hidden;
+  for(const [key] of parameters) {
+    if(!personal || key==="lookahead") {
+      physics[key]=Number($("tune-"+key).value);
+      continue;
+    }
+    const input=$("measure-"+key);
+    if(!input.validity.valid) return null;
+    physics[key]=input.value==="" ? null : input.valueAsNumber;
+  }
   return {physics};
 }
 
@@ -104,7 +133,7 @@ export class Comparison {
     const course=JSON.stringify([scene.start,scene.goal,scene.walls]);
     if (this.course!==course) this.reference=null;
     this.course=course;
-    this.config={speed:scene.speed,...model.physics};
+    this.config={speed:scene.speed,...model?.physics};
     this.rows=[];
   }
 
@@ -123,24 +152,27 @@ export class Comparison {
     $("tip").hidden=!!ref;
     const body=$("runs");
     body.replaceChildren();
-    const add=(name,v,status)=>{
+    const add=(name,v,status,config)=>{
       const tr=body.insertRow();
       const cells=[name,messages[status]?.[en?2:0]||status,
         (v.time||0).toFixed(2)+" s",((v.peak||0)*100).toFixed(1)+" cm",
-        ((v.rms||0)*100).toFixed(1)+" cm", (v.limited||0).toFixed(2)+" s"];
+        ((v.rms||0)*100).toFixed(1)+" cm", config.grip==null?"—":(v.limited||0).toFixed(2)+" s"];
       for(const s of cells) tr.insertCell().textContent=s;
     };
-    if(ref) add(en?"Reference":"基准",ref.view,ref.key);
-    add(en?"Current":"本次",view,key);
+    if(ref) add(en?"Reference":"基准",ref.view,ref.key,ref.config);
+    if(key!=="incomplete") add(en?"Current":"本次",view,key,this.config);
     chart(this.rows,ref?.rows||[]);
     const diff=[];
-    if(ref) {
+    if(ref && key!=="incomplete") {
       if (("delay" in ref.config)!==("delay" in this.config)) {
         diff.push(en?"Vehicle model changed":"已切换车辆模型");
       }
       for(const [key,zh,label,,,,,unit] of [["speed","巡航速度","Cruise speed",0,0,0,0,"m/s"],...parameters]) {
         const old=ref.config[key], value=this.config[key];
-        if (old!==value && old!=null && value!=null) diff.push((en?label:zh)+" "+old+" → "+value+" "+unit);
+        if (old!==value && old!==undefined && value!==undefined) {
+          const off=en?"off":"关闭";
+          diff.push((en?label:zh)+" "+(old??off)+" → "+(value??off)+" "+unit);
+        }
       }
     }
     $("changes").textContent=diff.join(" · ");

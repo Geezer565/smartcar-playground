@@ -134,6 +134,18 @@ footer {gap:12px;padding:16px 0}footer a:last-child {margin-left:auto}
 .parameter output {font:600 14px var(--mono)}
 summary {cursor:pointer;font-size:14px;font-weight:600;padding:5px 0}
 #defaults {margin-top:10px}
+.profiles {display:flex;gap:3px;background:#eeeae2;border-radius:7px;padding:3px}
+.profiles button {flex:1;padding:6px;font-size:13px;border:0;background:transparent;color:var(--quiet)}
+.profiles button[aria-pressed=true] {background:white;color:#743a14;box-shadow:0 1px 4px #33271820}
+.measurement {display:grid;grid-template-columns:1fr 92px;align-items:center;font-size:13px;gap:8px;margin:9px 0}
+.measurement small {display:block;color:var(--quiet);font:12px var(--mono)}
+.measurement input {width:100%;padding:7px 4px 7px 8px;border-radius:5px;border:1px solid #bbb4a8;font:14px var(--mono);color:var(--ink)}
+.measurement input:invalid:not(:placeholder-shown) {border-color:var(--rust)}
+#validation {color:#943c0b}
+#validation:empty {display:none}
+#clear-values {font-size:13px;padding:6px 10px;margin-top:10px}
+#offline {color:#853f16}
+@media(max-width:480px) {header strong span {display:none}header {gap:5px}nav {font-size:12px;gap:7px}}
 .analysis {grid-area:analysis;padding:18px;min-width:0}
 .split,.plot-caption {justify-content:space-between}
 .analysis p,.plot-caption {font-size:13px;color:var(--quiet);margin-top:12px}

@@ -1,14 +1,16 @@
 # SmartCar Playground · 智能车仿真实验场
 
-**[打开三维仿真](https://geezer565.github.io/smartcar-playground/)**　·　[English UI](https://geezer565.github.io/smartcar-playground/#en)　·　[SmartCar Kit](https://github.com/Geezer565/smartcar-modular-kit)
+**[打开三维仿真](https://geezer565.github.io/smartcar-playground/)**　·　**[下载离线版](https://geezer565.github.io/smartcar-playground/SmartCar-Offline.zip)**　·　[English UI](https://geezer565.github.io/smartcar-playground/#en)　·　[SmartCar Kit](https://github.com/Geezer565/smartcar-modular-kit)
 
 浏览器内运行的智能车路径跟踪实验。支持三维全景、跟车和车载视角，可在同一场地比较不同参数下的行驶轨迹、用时和偏差。
+
+首次在线加载需要下载运行程序。网络较慢时可下载离线版，解压后用 Chrome 或 Edge 打开 `SmartCar-Offline.html`。无需安装开发工具。仓库中的 `web/index.html` 是开发文件，无法单独运行。
 
 [![折返弯模拟，录自浏览器内运行的三个视角](drive.gif)](https://geezer565.github.io/smartcar-playground/)
 
 ## 复现实验 · 指令延迟
 
-1. 选择「折返弯」并恢复默认参数，开启「模拟底盘响应」。巡航速度为 0.45 m/s，指令延迟为 50 ms。
+1. 选择「折返弯」，开启「模拟底盘响应」，选择「通用示例」并点击「恢复示例参数」。巡航速度为 0.45 m/s，指令延迟为 50 ms。
 2. 点击「开始行驶」，到达终点后在「调参对比」中选择「设为基准」。
 3. 只将指令延迟改为 300 ms，再次运行。对比两条轨迹和偏差曲线，使用「导出 CSV」保存逐步数据。
 
@@ -29,9 +31,22 @@
 - **图例**　橙色虚线为规划路径，黑色实线为本次轨迹，暗红色虚线为基准轨迹。圆环标记跟踪目标，砖红点表示模拟雷达回波。
 - **数据**　导出表格包含两组设置、位置、朝向、目标与模拟车速、转向角速度、前轮转角、路线偏差和转弯受限标记。地图和记录仅在当前页面保留。
 
-## 可调参数
+## 自填实车参数
 
-| 项目 | 默认值 | 作用 |
+选择「自填实车参数」后，七个输入框均为空。前六项必填，填写后即可运行。路面附着系数留空时，模拟只限制加速、制动和转向，不计算路面附着限制。切换回「通用示例」会保留本页自填值，刷新后清空。巡航速度和前视距离是两种设置共用的控制目标。
+
+| 项目 | 获取方法 |
+| --- | --- |
+| 指令延迟 | 用同一时间基准记录发出指令和首次动作的时刻。时间差取最接近的 50 ms 倍数，保留原始测量值 |
+| 轴距 | 前轮回正，量同侧前后轮轴心间距，两侧取平均，单位为米 |
+| 最大转角 | 在封闭场地低速测左右最小稳定转弯半径。用后轴中点轨迹的半径 R 和轴距 L 计算 atan(L/R)，换算为度，左右取较小角 |
+| 转向速度上限 | 固定机位拍摄转向过程，取等效前轮角变化量除以实际转动时间，单位为度每秒 |
+| 加速与制动 | 在同一路面测直线车速，分段取车速变化量的绝对值除以时间，排除指令等待和匀速阶段 |
+| 路面附着系数 | 仅在有同一轮胎、路面的独立测量时填写。普通行驶记录不足以确定附着极限 |
+
+## 通用示例
+
+| 项目 | 示例值 | 作用 |
 | --- | --- | --- |
 | 巡航速度、前视距离 | 0.45 m/s、0.42 m | 控制跟踪速度与选取前方目标的距离 |
 | 指令延迟 | 50 ms | 速度和转向命令进入底盘前的等待时间，按 50 ms 递增 |
@@ -72,7 +87,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist
 - [web](web) 包含界面、绘图和浏览器后台任务。
 - [vehicle.py](vehicle.py) 定义车辆运动和碰撞计算。
 - [bridge.py](bridge.py) 把地图和操作交给 [core](https://github.com/Geezer565/smartcar-modular-kit/tree/933a06c1765643814e9a2459e1711bed732118e7)，逐步返回车的位置和速度。核心版本固定，更新需显式调整引用。
-- [build.py](build.py) 将核心代码、Pyodide 和 Three.js 一起打包。访客无需另连软件包下载站。
+- [build.py](build.py) 将核心代码、Pyodide 和 Three.js 一起打包，并通过 [offline.py](offline.py) 生成可独立运行的 `dist/SmartCar-Offline.zip`。
 - [check.py](check.py) 检查预设场地、无效地图、急停、车身碰撞和延迟对比。通过后由 [GitHub Pages](.github/workflows/pages.yml) 发布。
 
 本项目使用 AI 辅助开发，采用 [MIT 许可](LICENSE)。浏览器运行环境的来源与许可另见 [软件说明](NOTICE.md)。
