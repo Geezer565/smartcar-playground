@@ -5,6 +5,17 @@ import {mountBench, settings, Comparison} from "./bench.js";
 const $ = id => document.getElementById(id);
 const map = $("map"), base = document.createElement("canvas");
 const icons = {
+  download:"M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
+  external:"M6 18 18 6M7 6h11v11",
+  course:"M7 17h10a4 4 0 0 0 0-8H7a3 3 0 0 1 0-6h8M3 17a2 2 0 1 1 4 0 2 2 0 1 1-4 0M16 3h4m-2-2v4",
+  cube:"M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10",
+  map:"M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16",
+  car:"M3 18v-6l2-2 2-5h10l2 5 2 2v6H3zm2-8h14M6 14h2m8 0h2M5 18v2m14-2v2",
+  wheel:"M2 12a10 10 0 1 1 20 0 10 10 0 1 1-20 0M2 11q10-4 20 0M3 13q7 0 8 9m10-9q-7 0-8 9M11 12h2",
+  chart:"M3 3v17h18M6 14l4-5 4 3 6-8",
+  play:"M6 4v16l13-8z",
+  pause:"M6 4h3v16H6zM15 4h3v16h-3z",
+  step:"M4 5v14l11-7zM19 5v14",
   pen:"M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4",
   erase:"M3 14L14 3l8 8-9 9H9zM9 8l8 8M13 20h8",
   pin:"M12 21S5 14 5 9a7 7 0 1 1 14 0c0 5-7 12-7 12zM14 9a2 2 0 1 1-4 0a2 2 0 1 1 4 0",
@@ -22,11 +33,11 @@ const messages = {
   planning:["规划中","正在寻找通往终点的路线。","Planning","Looking for a route to the goal."],
   incomplete:["待填写","请填写六项有效参数，或切回通用示例。","Missing settings","Complete the six required fields or switch to Example."],
   drawing:["编辑中","松手后自动更新路线。","Editing","Release to update the route."],
-  ready:["准备出发","开始行驶，或切换到 2D 编辑场地。","Ready","Run the course or edit the map in 2D."],
+  ready:["准备出发","沿规划路线行驶，或切换到「2D 编辑」自定义场地。","Ready","Follow the planned route or edit the course in 2D."],
   overshoot:["停车超出范围","停车点距目标超过 12 厘米。请降低速度或缩短延迟。","Missed goal","Stopped beyond the 12 cm tolerance. Reduce speed or delay."],
-  moving:["行驶中","橙色虚线表示规划路线，黑色实线表示行驶轨迹。","Driving","The orange dashed line shows the plan. The black line shows the driven path."],
-  paused:["已暂停","单步推进 0.05 秒，观察这一步的指令与测距。","Paused","Step forward 0.05 seconds to inspect the command and scan."],
-  done:["到达终点","已进入终点周围 12 厘米范围。试试换个车速。","Arrived","Within 12 cm of the goal. Try another speed."],
+  moving:["行驶中","切换视角可观察车辆过弯和避障。","Driving","Switch views to inspect turns and obstacle clearance."],
+  paused:["已暂停","点击「单步」前进 0.05 秒，查看转向与测距变化。","Paused","Advance 0.05 s per step to inspect steering and range."],
+  done:["到达终点","已在距终点 12 厘米内停稳。可将本次结果设为基准。","Arrived","Stopped within 12 cm of the goal. Save this run as a reference."],
   same:["起终点重合","移动起点或终点，让它们分开。","Same position","Move the start or the goal."],
   clearance:["空间不足","把起点或终点移出斜纹区，或擦掉附近的墙。","Too close","Move both pins outside the hatched area or erase a wall."],
   unreachable:["路线不通","用橡皮擦开一条至少 5 格宽的通道。","No route","Erase a gap at least five cells wide."],
@@ -68,11 +79,14 @@ function controls(){
   $("status").classList.toggle("warn",!["ready","moving","paused","done","planning","drawing","boot"].includes(key));
   $("go").disabled=!available.includes(key) && !broken && !slow;
   $("step").disabled=waiting || !["ready","paused"].includes(key);
-  $("go").textContent=({
-    error:["重新加载","Retry"],slow:["重新加载","Retry"],
-    moving:["Ⅱ 暂停","Ⅱ Pause"],paused:["▶ 继续","▶ Resume"],
-    done:["↻ 再跑一次","↻ Run again"],estop:["↻ 回到起点","↻ Reset"]
-  }[key]||["▶ 开始行驶","▶ Run"])[+en];
+  const [symbol,zh,english]=({
+    error:["reset","重新加载","Retry"],slow:["reset","重新加载","Retry"],
+    moving:["pause","暂停","Pause"],paused:["play","继续行驶","Resume"],
+    done:["reset","再次行驶","Run again"],estop:["reset","回到起点","Reset"]
+  }[key]||["play","开始行驶","Run"]);
+  $("go").querySelector("span").textContent=en?english:zh;
+  $("go").querySelector("path").setAttribute("d",icons[symbol]);
+  $("go").querySelector("i").dataset.icon=symbol;
   $("stop").disabled=!["moving","paused"].includes(key);
   $("undo").disabled=!history.length || !!stroke;
   $("reset").disabled=!!stroke;

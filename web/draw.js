@@ -1,4 +1,4 @@
-const trailColor = "#282726", routeColor = "#b95a16";
+const trailColor = "#282726", routeColor = "#ca541a";
 const point = ([x,y]) => [x*100,800-y*100];
 const center = ([x,y]) => [20*x+10,790-20*y];
 
@@ -53,7 +53,7 @@ export function drawCourse(canvas, scene, plan, mini=false, mode="flat") {
     }
   }
   const points=(mode==="follow" || mode==="driver") ? [] : (plan.path || []).map(point);
-  line(c,points,routeColor,mini?16:4,mini?[]:[11,10]);
+  line(c,points,routeColor,mini?16:5,mini?[]:[13,9]);
   if (!mini) for(let k=6;k<points.length-3;k+=10) {
     const [x,y]=points[k];
     c.save();
@@ -65,6 +65,11 @@ export function drawCourse(canvas, scene, plan, mini=false, mode="flat") {
   for (const [cell,color,label] of [[scene.start,trailColor,"A"],[scene.goal,routeColor,"B"]]) {
     const [x,y]=center(cell);
     disk(c,x,y,mini?37:41,color+"22");
+    if(!mini && mode==="overview" && label==="B") {
+      disk(c,x,y,23,color);
+      disk(c,x,y,14,"#fffbf7");
+      continue;
+    }
     disk(c,x,y,mini?31:22,color);
     if(!mini) {
       c.fillStyle="#ffffff";

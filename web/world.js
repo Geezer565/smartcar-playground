@@ -61,12 +61,39 @@ function rover(base) {
   return {car, wheels, base, shadow};
 }
 
+function courseShadow() {
+  const stamp=document.createElement("canvas");
+  stamp.width=720;
+  stamp.height=520;
+  const c=stamp.getContext("2d");
+  c.shadowColor="#37281970";
+  c.shadowBlur=21;
+  c.shadowOffsetY=10;
+  c.fillRect(60,60,600,400);
+  const mesh=new T.Mesh(new T.PlaneGeometry(14.4,10.4),
+    new T.MeshBasicMaterial({map:new T.CanvasTexture(stamp),transparent:true,depthWrite:false}));
+  mesh.rotation.x=-Math.PI/2;
+  mesh.position.set(6,-.245,-4);
+  return mesh;
+}
+
+function finishFlag() {
+  const group=new T.Group();
+  part(group,0x332f2a,[.036,.85,.036],[0,.425,0],cylinder);
+  for(let i=0;i<5;i++) for(let j=0;j<3;j++) {
+    part(group,(i+j)%2 ? 0xfffcf6 : 0x2f2c28,[.113,.113,.025],[(i+.5)*.112,.79-j*.112,0]);
+  }
+  return group;
+}
+
 export function createWorld(canvas, map, onLost) {
-  const renderer = new T.WebGLRenderer({canvas, antialias:true, alpha:false});
+  const renderer = new T.WebGLRenderer({canvas, antialias:true, alpha:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
   canvas.addEventListener("webglcontextlost", onLost);
   const scene = new T.Scene();
-  scene.background = new T.Color(0xe9e5dc);
+  const horizon = new T.Color(0xe9e5dc);
+  const flag = finishFlag();
+  scene.add(courseShadow(),flag);
   const fog = new T.Fog(0xe9e5dc, 9, 22);
   const ambient = new T.HemisphereLight(0xfff9ef, 0xdad3c7, 1.85);
   const sun = new T.DirectionalLight(0xfff9ee, 2.3);
@@ -84,7 +111,7 @@ export function createWorld(canvas, map, onLost) {
   floor.position.set(6,0,-4);
   scene.add(floor);
   // Solid geometry keeps route markings sharp from the onboard camera.
-  const markings = new T.InstancedMesh(cube,new T.MeshBasicMaterial({color:0xb95a16}),4800);
+  const markings = new T.InstancedMesh(cube,new T.MeshBasicMaterial({color:0xca541a}),4800);
   markings.frustumCulled=false;
   const ring = new T.Mesh(new T.RingGeometry(.046,.059,32),new T.MeshBasicMaterial({color:0x554634}));
   ring.rotation.x=-Math.PI/2;
@@ -160,11 +187,15 @@ export function createWorld(canvas, map, onLost) {
     vehicle.car.position.set(x,0,-y);
     vehicle.car.rotation.y=yaw;
     const overview=mode==="overview" || !view.pose;
+    scene.background=overview ? null : horizon;
+    flag.visible=overview && (view.gap??1)>.55;
+    flag.position.set((data.goal[0]+.5)*.2,0,-(data.goal[1]+.5)*.2);
+    flag.rotation.y=azimuth;
     markings.visible=!overview;
     ring.visible=!overview && !!view.target;
     if(view.target) ring.position.set(view.target[0],.003,-view.target[1]);
     scene.fog=overview ? null : fog;
-    vehicle.car.scale.setScalar(overview ? 1.65 : 1);
+    vehicle.car.scale.setScalar(overview ? 1.95 : 1);
     for(const {front,pivot,wheel,side} of vehicle.wheels) {
       const angle = T.MathUtils.degToRad(view.steer||0);
       const curvature = Math.tan(angle)/base;

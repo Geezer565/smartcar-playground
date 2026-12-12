@@ -3,24 +3,33 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SmartCar Playground · 智能车三维仿真与调参</title>
-<meta name="description" content="画地图、规划路线，观察小车如何转弯与停车。An interactive robot simulator powered by SmartCar Kit.">
+<meta name="description" content="编辑场地，调整车速与转向，在同一路线上比较智能车的行驶轨迹与偏差。">
 <link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
 </head>
 <body>
 <header><img width="36" height="36" src="mark.svg" alt=""><strong>SmartCar <span>Playground</span></strong>
-<nav><a id="offline" href="SmartCar-Offline.zip" download data-en="Offline ZIP">下载离线版</a><button id="lang">EN</button><a href="https://github.com/Geezer565/smartcar-playground">GitHub ↗</a></nav></header>
+<nav><a id="offline" href="SmartCar-Offline.zip" download><i data-icon="download"></i><span data-en="Offline ZIP">下载离线版</span></a><a href="https://github.com/Geezer565/smartcar-playground">GitHub <i data-icon="external"></i></a><button id="lang">EN</button></nav></header>
 <main>
-<div class="intro"><div><h1 data-en="Driving simulator">智能车仿真实验场</h1><p data-en="Tune the steering response and compare runs on the same course.">调整车辆响应，在同一场地对比两次行驶的轨迹和偏差。</p></div>
-<div class="heading-meter"><span class="dial" aria-hidden="true"><i id="needle"></i></span><div><span data-en="Heading in map frame">车头朝向 · 地图坐标</span><strong id="heading">—</strong></div></div></div>
+<div class="intro">
+<div><h1 data-en="Driving simulator">智能车仿真实验场</h1>
+<div class="state"><strong id="status" role="status">正在准备</strong>
+<span id="hint" aria-live="polite">首次加载需要一些时间。网络较慢时可下载离线版。</span></div></div>
+<div class="buttons">
+<label class="playback"><span data-en="Playback">播放速度</span><select id="rate" aria-label="播放速度 Playback speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></label>
+<button id="go" disabled><i data-icon="play"></i><span>开始行驶</span></button>
+<button id="step" disabled title="50 ms"><i data-icon="step"></i><span data-en="Step">单步</span></button>
+<button id="reset" aria-label="回到起点 Restart" title="回到起点 / Restart"><i data-icon="reset"></i></button>
+<button id="stop"><i data-icon="stop"></i><span data-en="Stop">急停</span></button>
+</div></div>
 <div class="layout">
 <section class="board">
 <div class="board-head">
-<div class="board-title"><h2 id="course-name">折返弯</h2><small>12 × 8 m</small></div>
+<div class="board-title"><i data-icon="course"></i><h2 id="course-name">折返弯</h2><small>12 × 8 m</small></div>
 <div id="views" role="group" aria-label="视角 View">
-<button data-view="overview" data-en="3D">3D 全景</button>
-<button data-view="follow" data-en="Chase">跟车</button>
-<button data-view="driver" data-en="Driver">车载</button>
-<button data-view="flat" data-en="2D edit">2D 编辑</button>
+<button data-view="overview"><i data-icon="cube"></i><span data-en="Overview">3D 全景</span></button>
+<button data-view="follow"><i data-icon="car"></i><span data-en="Chase">跟车</span></button>
+<button data-view="driver"><i data-icon="wheel"></i><span data-en="Driver">车载</span></button>
+<button data-view="flat"><i data-icon="pen"></i><span data-en="2D edit">2D 编辑</span></button>
 </div>
 </div>
 <div class="stage">
@@ -45,30 +54,35 @@
 </div>
 <p id="fallback" hidden data-en="3D unavailable in this browser. Use 2D for the same simulation and comparisons.">浏览器暂时无法显示三维画面，二维视图仍可调参和比较结果。</p>
 <div class="legend">
-<span><b></b><span data-en="Plan">预定路线</span></span>
+<span><b></b><span data-en="Planned">规划路线</span></span>
 <span><b></b><span data-en="Driven">行驶轨迹</span></span>
-<span><b></b><span data-en="Clearance">预留空间</span></span>
+<span><b></b><span data-en="Clearance">预留距离</span></span>
 <span id="ref-key" hidden><b></b><span data-en="Reference">基准轨迹</span></span>
+<span class="target-key" data-en="Target">跟踪目标</span>
+<label class="scan-key"><input id="scan" type="checkbox" checked><span data-en="Lidar returns">雷达回波</span></label>
 </div>
-<div class="scan-key"><label><input id="scan" type="checkbox" checked><span data-en="Show simulated lidar">显示模拟雷达</span></label>
-<span data-en="Brick-red dots · echoes　○ tracking target">砖红点为回波　○ 跟踪目标</span></div>
-<div class="transport"><div class="state"><strong id="status" role="status">正在准备</strong>
-<select id="rate" aria-label="播放速度 Playback speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></div>
-<div id="hint" aria-live="polite">首次加载需要一些时间。长时间没有响应时，请下载离线版，解压后双击打开。</div>
-<div class="buttons">
-<button id="go" disabled>▶ 开始行驶</button>
-<button id="step" disabled title="50 ms"><span data-en="Step">单步</span></button>
-<button id="reset" aria-label="回到起点 Restart" title="回到起点 / Restart"><i data-icon="reset"></i></button>
-<button id="stop"><i data-icon="stop"></i><span data-en="Stop">急停</span></button>
-</div>
+</section>
+<div class="sidebar">
+<section class="console">
+<div class="split"><h2 class="readout-title" data-en="Telemetry">行驶数据</h2>
+<div class="heading-meter"><span class="dial" aria-hidden="true"><i id="needle"></i></span><span data-en="Heading">车头朝向</span><strong id="heading">—</strong></div></div>
+<div class="metrics">
+<div><span data-en="Speed">当前车速</span><div><b id="velocity">0.00</b> m/s</div><div class="gauge" aria-hidden="true"><i id="speed-bar"></i></div></div>
+<div><span data-en="Turn rate (+ left)">转向角速度（左正）</span><div><b id="turn">0</b> °/s</div><div class="gauge signed" aria-hidden="true"><i id="turn-bar"></i></div></div>
+<div><span data-en="Distance">行驶距离</span><div><b id="distance">0.00</b> m</div></div>
+<div><span data-en="Elapsed time">模拟用时</span><div><b id="time">0.0</b> s</div></div>
+<div><span data-en="To goal">距终点</span><div><b id="gap">—</b> m</div></div>
+<div><span data-en="Front range (±45°)">前方测距（±45°）</span><div><b id="front">—</b> m</div></div>
+<div><span data-en="Steering angle">前轮转角</span><div><b id="steer">—</b> °</div></div>
+<div><span data-en="Path error">路线偏差</span><div><b id="error">—</b> cm</div></div>
 </div>
 </section>
 <section class="settings">
-<h2 data-en="Course">选择地图</h2>
+<h2><i data-icon="map"></i><span data-en="Course">选择场地</span></h2>
 <div id="presets">
 <button><canvas></canvas><span data-en="Slalom">折返弯</span></button>
 <button><canvas></canvas><span data-en="Islands">双岛</span></button>
-<button><canvas></canvas><span data-en="Blank">空白</span></button>
+<button><canvas></canvas><span data-en="Open field">空场</span></button>
 </div>
 <h2><label for="speed" data-en="Cruise speed">巡航速度</label><output id="setSpeed"></output></h2>
 <input id="speed" type="range" min="0.20" max="0.60" value="0.45" step="0.05">
@@ -87,7 +101,7 @@
 <div id="extra"></div>
 </details>
 <button id="defaults" data-en="Reset example">恢复示例参数</button>
-<p data-en="Illustrative values only. Edits restart the run.">示例值仅用于体验。修改参数后车辆回到起点。</p>
+<p data-en="Example values only. Changing a setting resets the car.">示例参数仅供体验。修改后，车辆将返回起点。</p>
 </div>
 <div id="personal" hidden>
 <p data-en="Enter the first six values to run. The last is optional. Reloading clears your inputs.">前六项必填，最后一项可选。数据仅保留在本页，刷新后清空。</p>
@@ -98,27 +112,15 @@
 </div>
 </div>
 </section>
-<section class="console">
-<h2 class="readout-title" data-en="Driving telemetry">行驶读数</h2>
-<div class="metrics">
-<div><span data-en="Vehicle speed">模拟车速</span><div><b id="velocity">0.00</b> m/s</div><div class="gauge" aria-hidden="true"><i id="speed-bar"></i></div></div>
-<div><span data-en="Turn rate (+ left)">转向角速度（左正）</span><div><b id="turn">0</b> °/s</div><div class="gauge signed" aria-hidden="true"><i id="turn-bar"></i></div></div>
-<div><span data-en="Travelled">行驶距离</span><div><b id="distance">0.00</b> m</div></div>
-<div><span data-en="Sim time">模拟用时</span><div><b id="time">0.0</b> s</div></div>
-<div><span data-en="To goal">距终点</span><div><b id="gap">—</b> m</div></div>
-<div><span data-en="Front range (±45°)">前方测距（±45°）</span><div><b id="front">—</b> m</div></div>
-<div><span data-en="Steering">前轮转角</span><div><b id="steer">—</b> °</div></div>
-<div><span data-en="Path error">当前偏差</span><div><b id="error">—</b> cm</div></div>
 </div>
-</section>
 <section class="analysis">
-<div class="split"><h2 data-en="Run comparison">调参对比</h2>
+<div class="split"><h2><i data-icon="chart"></i><span data-en="Run comparison">调参对比</span></h2>
 <div class="actions">
 <button id="pin" disabled data-en="Use as reference">设为基准</button>
-<button id="export" disabled data-en="Export CSV">导出 CSV</button>
+<button id="export" disabled><i data-icon="download"></i><span data-en="Export CSV">导出 CSV</span></button>
 <button id="clear" hidden data-en="Clear">清除基准</button>
 </div></div>
-<p id="tip" data-en="Pin a completed run, then change one parameter and run again on the same course.">完成一次行驶后设为基准，再改一项参数，在同一场地重新运行。</p>
+<p id="tip" data-en="Save the first run as a reference. Change one setting and repeat on the same course.">首次行驶结束后，点击「设为基准」。调整一项参数，在同一场地再次运行。</p>
 <div class="plot-caption"><span data-en="Path error · cm">偏离路线 · cm</span><span data-en="Time · s">时间 · s</span></div>
 <canvas id="plot" aria-label="行驶偏差随时间变化 Path error versus time"></canvas>
 <div class="results"><table>
