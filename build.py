@@ -26,6 +26,7 @@ shutil.copy('NOTICE.md', site / 'NOTICE.txt')
 with zipfile.ZipFile(site / 'kit.zip', 'w') as archive:
     archive.write('bridge.py')
     archive.write('vehicle.py')
+    archive.write('clinic.py')
     for file in Path('core/smartcar_kit').glob('*.py'):
         archive.write(file, str(file.relative_to('core')))
 previews = [dict(scene=s, preview=Drive().plan(s)) for s in scenes()]

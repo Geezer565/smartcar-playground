@@ -93,14 +93,19 @@ export function createWorld(canvas, map, onLost) {
   const scene = new T.Scene();
   const horizon = new T.Color(0xe9e5dc);
   const flag = finishFlag();
-  scene.add(courseShadow(),flag);
+  const shadow=courseShadow();
+  scene.add(shadow,flag);
   const fog = new T.Fog(0xe9e5dc, 9, 22);
   const ambient = new T.HemisphereLight(0xfff9ef, 0xdad3c7, 1.85);
   const sun = new T.DirectionalLight(0xfff9ee, 2.3);
   sun.position.set(-3,8,5);
   scene.add(ambient,sun);
-  part(scene,0x56514c,[12.13,.18,8.13],[6,-.095,-4]);
-  part(scene,0xb1aba0,[12.24,.07,8.24],[6,-.2,-4]);
+  const rim=part(scene,0x56514c,[12.13,.18,8.13],[6,-.095,-4]);
+  const edge=part(scene,0xb1aba0,[12.24,.07,8.24],[6,-.2,-4]);
+  const cones=new T.Group();
+  const coneShape=new T.CylinderGeometry(.009,.047,.16,16);
+  const stripe=new T.CylinderGeometry(.024,.032,.03,16);
+  scene.add(cones);
   const texture = new T.CanvasTexture(map);
   texture.colorSpace = T.SRGBColorSpace;
   texture.anisotropy = Math.min(4,renderer.capabilities.getMaxAnisotropy());
@@ -150,6 +155,29 @@ export function createWorld(canvas, map, onLost) {
     }
     if(course===data.walls) return;
     course=data.walls;
+    const [w,h]=data.clinic?[5,5]:[12,8];
+    for(const item of [floor,shadow,rim,edge]) {
+      item.position.x=w/2;
+      item.position.z=-h/2;
+    }
+    rim.scale.set(w+.13,.18,h+.13);
+    edge.scale.set(w+.24,.07,h+.24);
+    floor.scale.set(w/12,h/8,1);
+    shadow.scale.copy(floor.scale);
+    texture.repeat.x=data.clinic?2/3:1;
+    texture.offset.x=data.clinic?1/6:0;
+    cones.clear();
+    walls.visible=!data.clinic;
+    occupied=new Set();
+    if(data.clinic) {
+      for(const [i,j] of course) {
+        const x=(i+.5)/10, z=-(j+.5)/10;
+        part(cones,0x40342b,[.10,.016,.10],[x,.008,z]);
+        part(cones,0xec6719,[1,1,1],[x,.096,z],coneShape);
+        part(cones,0xfffcf6,[1,1,1],[x,.10,z],stripe);
+      }
+      return;
+    }
     occupied=new Set(course.map(([i,j])=>j*60+i));
     let index=0;
     function section(x,z,h,thickness,size,color) {
@@ -188,14 +216,14 @@ export function createWorld(canvas, map, onLost) {
     vehicle.car.rotation.y=yaw;
     const overview=mode==="overview" || !view.pose;
     scene.background=overview ? null : horizon;
-    flag.visible=overview && (view.gap??1)>.55;
+    flag.visible=!data.clinic && overview && (view.gap??1)>.55;
     flag.position.set((data.goal[0]+.5)*.2,0,-(data.goal[1]+.5)*.2);
     flag.rotation.y=azimuth;
     markings.visible=!overview;
     ring.visible=!overview && !!view.target;
     if(view.target) ring.position.set(view.target[0],.003,-view.target[1]);
     scene.fog=overview ? null : fog;
-    vehicle.car.scale.setScalar(overview ? 1.95 : 1);
+    vehicle.car.scale.setScalar(overview ? (data.clinic?1.25:1.95) : 1);
     for(const {front,pivot,wheel,side} of vehicle.wheels) {
       const angle = T.MathUtils.degToRad(view.steer||0);
       const curvature = Math.tan(angle)/base;
@@ -204,13 +232,14 @@ export function createWorld(canvas, map, onLost) {
     }
     if(overview) {
       const c=Math.cos(azimuth), s=Math.sin(azimuth);
-      const spanX=12.5*Math.abs(c)+8.5*Math.abs(s);
-      const spanY=(12.5*Math.abs(s)+8.5*Math.abs(c))*Math.sin(elevation)+.65;
+      const [w,h]=data.clinic?[5,5]:[12,8];
+      const spanX=(w+.5)*Math.abs(c)+(h+.5)*Math.abs(s);
+      const spanY=((w+.5)*Math.abs(s)+(h+.5)*Math.abs(c))*Math.sin(elevation)+(data.clinic ? .38 : .65);
       const half=Math.max(spanY,spanX/aspect)*.5/zoom;
       top.left=-half*aspect; top.right=half*aspect;
       top.top=half; top.bottom=-half;
-      top.position.set(6+16*s*Math.cos(elevation),16*Math.sin(elevation),-4+16*c*Math.cos(elevation));
-      top.lookAt(6,0,-4);
+      top.position.set(w/2+16*s*Math.cos(elevation),16*Math.sin(elevation),-h/2+16*c*Math.cos(elevation));
+      top.lookAt(w/2,0,-h/2);
       top.updateProjectionMatrix();
       renderer.render(scene,top);
     } else {

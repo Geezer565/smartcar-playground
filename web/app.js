@@ -44,9 +44,16 @@ const messages = {
   obstacle:["保护停车","靠障碍太近。请降低车速或拓宽弯道。","Protective stop","Too close to an obstacle. Slow down or widen the turn."],
   target_behind:["转弯受阻","下一个目标已经在车后。试试放宽急弯。","Turn blocked","The next target is behind the car. Widen the bend."],
   contact:["发生碰撞","车身触及障碍，模拟停在接触前一刻。","Collision","Simulation frozen just before body contact."],
+  off_course:["驶出通道","后轴中心离开黄色通道，练习结束。","Off course","The rear axle centre left the yellow lane."],
   timeout:["用时过长","已模拟 5 分钟，请缩短路线。","Time limit","Five simulated minutes elapsed. Try a shorter course."],
   estop:["已急停","立即结束模拟。该操作不测量制动距离。","Stopped","Simulation interrupted. Reset to restart."],
   error:["加载或运行失败","请重试，或用新版 Chrome、Edge 打开解压后的离线版。","Simulator error","Retry or open the unzipped offline file in a recent Chrome or Edge browser."]
+};
+const clinicMessages={
+  ready:["准备出发","从 P 点出发，领取任务、绕行一圈后返回。","Ready","Start at P, collect the task, complete one lap and park at P."],
+  moving:["行驶中","按所选方向模拟任务，限时 180 秒。","Driving","Follow the selected direction within 180 s."],
+  done:["已回到 P 点","三段行驶练习完成。可将本次结果设为基准。","Parked at P","All three driving stages complete. Save this run as a reference."],
+  timeout:["练习超时","已到 180 秒，练习结束。","Time limit","The 180 s exercise has ended."]
 };
 let en = location.hash === "#en";
 function language(){
@@ -72,7 +79,7 @@ const history=[];
 const available=["ready","moving","paused","done","estop"];
 function controls(){
   const key=broken?"error":!ready?(slow?"slow":"boot"):state;
-  const pair=messages[key] || messages.error;
+  const pair=(scene.clinic && clinicMessages[key]) || messages[key] || messages.error;
   const [title,hint]=pair.slice(en?2:0);
   if($("status").textContent!==title) $("status").textContent=title;
   if($("hint").textContent!==hint) $("hint").textContent=hint;
@@ -104,11 +111,26 @@ function controls(){
     b.disabled=!!stroke;
   });
   const selected = $("presets").children[chosen];
+  $("size").textContent=scene.clinic?"5 × 5 m":"12 × 8 m";
+  $("mission").hidden=$("exercise").hidden=!scene.clinic;
+  $("clearance").hidden=!!scene.clinic;
+  document.querySelector(".board").classList.toggle("clinic",!!scene.clinic);
+  $("flat-label").textContent=scene.clinic?(en?"2D map":"2D 俯视"):(en?"2D edit":"2D 编辑");
+  if(scene.clinic) $("direction").value=scene.clockwise?"cw":"ccw";
   $("course-name").textContent = selected?.textContent.trim() || (en ? "Custom course" : "自定义场地");
   comparison.update(view,key,messages,en);
 }
 function paint(){
-  drawCar(map,base,view,trail,$("scan").checked,mode,comparison.path());
+  const leg=view.leg||0;
+  $("gap-label").textContent=!scene.clinic?(en?"To goal":"距终点"):leg?(en?"To P":"距 P 点"):(en?"To task":"距任务点");
+  if(scene.clinic) {
+    const phase=leg===3?2:leg?1:0;
+    [...$("phases").children].forEach((item,i)=>{
+      item.classList.toggle("active",phase===i && view.status!=="done");
+      item.classList.toggle("passed",phase>i || view.status==="done");
+    });
+  }
+  drawCar(map,base,view,trail,$("scan").checked,mode,comparison.path(),scene.clinic);
   if(mode!=="flat") world.draw(view,scene,mode,model?.physics?.wheelbase??.16,route.path);
   $("steer").textContent=view.steer==null?"—":view.steer.toFixed(1);
   $("error").textContent=view.error==null?"—":(view.error*100).toFixed(1);
@@ -147,10 +169,11 @@ function plan(run=false){
   queued=run;
   model=settings();
   comparison.reset(scene,model);
+  $("speed").defaultValue=presets[chosen]?.scene.speed??.45;
   $("speed").value=scene.speed;
   $("setSpeed").value=scene.speed.toFixed(2)+" m/s";
   if(!model) state="incomplete";
-  preview(model ? presets[chosen]?.preview??{} : {});
+  preview(model && (!scene.clinic || scene.clockwise) ? presets[chosen]?.preview??{} : {});
   controls();
   if(ready && model) send("plan",{...scene,...model});
 }
@@ -170,6 +193,10 @@ function preset(index){
 });
 $("speed").oninput=()=>{$("setSpeed").value=Number($("speed").value).toFixed(2)+" m/s"};
 $("speed").onchange=()=>{remember();scene.speed=Number($("speed").value);plan()};
+$("direction").onchange=()=>{
+  scene.clockwise=$("direction").value==="cw";
+  plan();
+};
 $("undo").onclick=()=>{({scene,chosen}=history.pop());plan()};
 $("reset").onclick=()=>plan();
 
@@ -271,7 +298,7 @@ function edit(e){
   preview({});
 }
 map.onpointerdown=e=>{
-  if(stroke||e.button!==0)return;
+  if(scene.clinic||stroke||e.button!==0)return;
   remember();
   invalidate();
   chosen=-1;
@@ -290,7 +317,7 @@ map.onlostpointercapture=e=>{
   controls();
   plan();
 };
-preset(0);
+preset(3);
 function chooseView(next) {
   mode=next;
   drawCourse(base,scene,route,false,mode);

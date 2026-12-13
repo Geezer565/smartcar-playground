@@ -8,7 +8,7 @@ from smartcar_kit.planning import GridMap
 from vehicle import Setup, Vehicle
 
 drive = Drive()
-for scene in scenes():
+for scene in scenes()[:3]:
     assert drive.plan(scene)['status'] == 'ready'
     end = drive.advance(1200)
     assert end['status'] == 'done' and end['gap'] <= .12 and end['speed'] == 0
@@ -41,3 +41,14 @@ grid = GridMap(20, 20, .2, frozenset({(6, 5)}))
 vehicle = Vehicle(Setup())
 assert vehicle.contact(grid, Pose2D(1., 1.1, 0.))
 assert not vehicle.contact(grid, Pose2D(1., 1.1, 1.57))
+
+# Stop for the task, pass opposite sides in order, and park at P.
+for clockwise in (True, False):
+    drive.plan(dict(scenes()[3], clockwise=clockwise, physics={}))
+    end = drive.advance(3600)
+    assert end['status'] == 'done' and end['gap'] <= .12 and drive.leg == 3
+    assert any(x > 4.4 and y > 1.45 and v == 0 for _, x, y, _, _, v, *_ in end['rows'])
+    first_side = next(x for x, y in end['trace'] if y > 3.7)
+    assert (first_side < 2.5) == clockwise
+    assert any(y > 4.08 for _, y in end['trace'])
+    assert any(y > 3.7 and (x < 2.5) != clockwise for x, y in end['trace'])

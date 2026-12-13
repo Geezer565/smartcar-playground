@@ -24,13 +24,22 @@
 <div class="layout">
 <section class="board">
 <div class="board-head">
-<div class="board-title"><i data-icon="course"></i><h2 id="course-name">折返弯</h2><small>12 × 8 m</small></div>
+<div class="board-title"><i data-icon="course"></i><h2 id="course-name">智慧医疗</h2><small id="size">5 × 5 m</small></div>
 <div id="views" role="group" aria-label="视角 View">
 <button data-view="overview"><i data-icon="cube"></i><span data-en="Overview">3D 全景</span></button>
 <button data-view="follow"><i data-icon="car"></i><span data-en="Chase">跟车</span></button>
 <button data-view="driver"><i data-icon="wheel"></i><span data-en="Driver">车载</span></button>
-<button data-view="flat"><i data-icon="pen"></i><span data-en="2D edit">2D 编辑</span></button>
+<button data-view="flat"><i data-icon="pen"></i><span id="flat-label">2D 俯视</span></button>
 </div>
+</div>
+<div id="mission">
+<ol id="phases" aria-label="任务进度 Mission progress">
+<li data-en="Get task">领取任务</li><li data-en="Patrol">环道巡航</li><li data-en="Park at P">返回 P 点</li>
+</ol>
+<select id="direction" aria-label="模拟任务方向 Simulated direction">
+<option value="cw" data-en="↻ Clockwise">↻ 顺时针</option>
+<option value="ccw" data-en="↺ Counterclockwise">↺ 逆时针</option>
+</select>
 </div>
 <div class="stage">
 <canvas id="world" aria-label="三维场地 3D course" hidden></canvas>
@@ -56,7 +65,7 @@
 <div class="legend">
 <span><b></b><span data-en="Planned">规划路线</span></span>
 <span><b></b><span data-en="Driven">行驶轨迹</span></span>
-<span><b></b><span data-en="Clearance">预留距离</span></span>
+<span id="clearance"><b></b><span data-en="Clearance">预留距离</span></span>
 <span id="ref-key" hidden><b></b><span data-en="Reference">基准轨迹</span></span>
 <span class="target-key" data-en="Target">跟踪目标</span>
 <label class="scan-key"><input id="scan" type="checkbox" checked><span data-en="Lidar returns">雷达回波</span></label>
@@ -71,7 +80,7 @@
 <div><span data-en="Turn rate (+ left)">转向角速度（左正）</span><div><b id="turn">0</b> °/s</div><div class="gauge signed" aria-hidden="true"><i id="turn-bar"></i></div></div>
 <div><span data-en="Distance">行驶距离</span><div><b id="distance">0.00</b> m</div></div>
 <div><span data-en="Elapsed time">模拟用时</span><div><b id="time">0.0</b> s</div></div>
-<div><span data-en="To goal">距终点</span><div><b id="gap">—</b> m</div></div>
+<div><span id="gap-label">距任务点</span><div><b id="gap">—</b> m</div></div>
 <div><span data-en="Front range (±45°)">前方测距（±45°）</span><div><b id="front">—</b> m</div></div>
 <div><span data-en="Steering angle">前轮转角</span><div><b id="steer">—</b> °</div></div>
 <div><span data-en="Path error">路线偏差</span><div><b id="error">—</b> cm</div></div>
@@ -83,7 +92,9 @@
 <button><canvas></canvas><span data-en="Slalom">折返弯</span></button>
 <button><canvas></canvas><span data-en="Islands">双岛</span></button>
 <button><canvas></canvas><span data-en="Open field">空场</span></button>
+<button><canvas></canvas><span data-en="Clinic">智慧医疗</span></button>
 </div>
+<p id="exercise" data-en="180 s exercise. Choose a direction in place of a QR scan. No image recognition or judge scoring.">限时 180 秒。手选方向代替扫码，仅练习行驶与停车，不含图像识别和裁判计分。</p>
 <h2><label for="speed" data-en="Cruise speed">巡航速度</label><output id="setSpeed"></output></h2>
 <input id="speed" type="range" min="0.20" max="0.60" value="0.45" step="0.05">
 <div class="ends"><span>0.20 m/s</span><span>0.60 m/s</span></div>

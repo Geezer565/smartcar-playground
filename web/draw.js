@@ -19,6 +19,50 @@ function disk(c,x,y,r,color) {
   c.arc(x,y,r,0,Math.PI*2);
   c.fill();
 }
+// Keep the shared 1200 × 800 texture. The clinic uses its central 800 px square.
+function clinicFrame(c) {
+  c.translate(200,-480);
+  c.scale(1.6,1.6);
+  c.beginPath();
+  c.rect(0,300,500,500);
+  c.clip();
+}
+function drawClinic(c, scene, mini, mode) {
+  clinicFrame(c);
+  function block(x,y,w,h,color,r=0) {
+    c.beginPath();
+    c.roundRect(x,y,w,h,r);
+    c.fillStyle=color;
+    c.fill();
+  }
+  block(0,300,500,300,"#efede4");
+  block(0,600,500,200,"#e0e8ed");
+  block(0,550,500,50,"#d4cbbd");
+  for(let x=-40;x<500;x+=12) line(c,[[x,600],[x+40,550]],"#f4eee4",3);
+  block(50,342,400,165,"#f6d67e",31);
+  block(200,490,100,110,"#f6d67e");
+  block(100,392,300,65,"#fffdf6",10);
+  block(30,760,50,40,"#353533",6);
+  block(450,600,50,40,"#a84216",6);
+  c.textAlign="center";
+  c.fillStyle="white";
+  c.font="bold 23px system-ui";
+  c.fillText("P",42,789);
+  c.font="bold 12px system-ui";
+  c.fillText("TASK",475,625);
+  c.fillStyle="#5b5141";
+  c.font="600 18px system-ui";
+  c.fillText("C   /   CLINIC",250,431);
+  c.font="600 14px system-ui";
+  c.fillText("A   /   LOBBY",85,632);
+  c.fillText("B",186,580);
+  for(const [i,j] of scene.walls) {
+    const x=i*10+5,y=795-j*10;
+    disk(c,x,y,mini?10:7,"#593724");
+    disk(c,x,y,5,"#e87926");
+    if(mode==="flat") disk(c,x,y,2.5,"white");
+  }
+}
 export function drawCourse(canvas, scene, plan, mini=false, mode="flat") {
   canvas.width=mini?240:1200;
   canvas.height=mini?160:800;
@@ -26,7 +70,8 @@ export function drawCourse(canvas, scene, plan, mini=false, mode="flat") {
   if (mini) c.scale(.2,.2);
   c.fillStyle="#f7f6f2";
   c.fillRect(0,0,1200,800);
-  if (!mini) {
+  if(scene.clinic) drawClinic(c,scene,mini,mode);
+  else if (!mini) {
     for(let x=10;x<1200;x+=20)
       for(let y=10;y<800;y+=20) disk(c,x,y,1.5,"#d3cfc6");
     const tile=document.createElement("canvas");
@@ -44,7 +89,7 @@ export function drawCourse(canvas, scene, plan, mini=false, mode="flat") {
       c.fill();
     }
   }
-  for(const [x,y] of scene.walls) {
+  if(!scene.clinic) for(const [x,y] of scene.walls) {
     c.fillStyle="#64615c";
     c.fillRect(20*x,780-20*y,mini?24:20,20);
     if(!mini) {
@@ -53,15 +98,18 @@ export function drawCourse(canvas, scene, plan, mini=false, mode="flat") {
     }
   }
   const points=(mode==="follow" || mode==="driver") ? [] : (plan.path || []).map(point);
-  line(c,points,routeColor,mini?16:5,mini?[]:[13,9]);
+  if(scene.clinic) line(c,points,routeColor,mini?7:2.5,mini?[]:[7,5]);
+  else line(c,points,routeColor,mini?16:5,mini?[]:[13,9]);
   if (!mini) for(let k=6;k<points.length-3;k+=10) {
     const [x,y]=points[k];
     c.save();
     c.translate(x,y);
+    if(scene.clinic) c.scale(.65,.65);
     c.rotate(Math.atan2(points[k+1][1]-points[k-1][1],points[k+1][0]-points[k-1][0]));
     line(c,[[-7,-8],[2,0],[-7,8]],routeColor,4);
     c.restore();
   }
+  if(scene.clinic) return;
   for (const [cell,color,label] of [[scene.start,trailColor,"A"],[scene.goal,routeColor,"B"]]) {
     const [x,y]=center(cell);
     disk(c,x,y,mini?37:41,color+"22");
@@ -80,13 +128,14 @@ export function drawCourse(canvas, scene, plan, mini=false, mode="flat") {
   }
 }
 
-export function drawCar(canvas, base, view, trace, showScan, mode, reference=[]) {
+export function drawCar(canvas, base, view, trace, showScan, mode, reference=[],clinic=false) {
   const {pose, scan, target} = view;
   const c=canvas.getContext("2d");
   c.drawImage(base,0,0);
-  if (reference.length) line(c, reference.map(point), "#974963", 9, [13,9]);
-  if(!pose) return;
   c.save();
+  if(clinic) clinicFrame(c);
+  if (reference.length) line(c, reference.map(point), "#974963", clinic?5:9, [13,9]);
+  if(!pose) {c.restore();return}
   if (showScan && scan) {
     const origin = point(scan.origin);
     scan.ranges.forEach((r, i) => {
@@ -108,13 +157,14 @@ export function drawCar(canvas, base, view, trace, showScan, mode, reference=[])
     c.stroke();
   }
   const path=trace.map(point);
-  line(c,path,"#ffffff70",7);
-  line(c,path,trailColor,5);
+  line(c,path,"#ffffff70",clinic?5:7);
+  line(c,path,trailColor,clinic?2.8:5);
   if (mode!=="flat") {
     c.restore();
     return;
   }
   c.translate(...point(pose));
+  if(clinic) c.scale(.58,.58);
   c.rotate(-pose[2]);
   // Enlarged icon for readability. The collision radius is defined in Python.
   function box(x,y,w,h,r,fill) {

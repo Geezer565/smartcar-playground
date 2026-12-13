@@ -89,7 +89,28 @@ h2 {font-size:16px}
 .gauge i {background:#ffad6b;position:absolute;left:0;top:0;height:100%;border-radius:2px}
 .signed:after {content:"";position:absolute;height:8px;width:1px;left:50%;top:-2px;background:#f4ebe1}
 .settings {grid-area:settings;padding:16px 19px 18px}
-#presets {margin:12px 0 18px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#presets {margin:12px 0 16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#presets button:last-child {order:-1}
+.settings #exercise {margin:-5px 0 14px}
+.clinic .toolbar,.clinic .ruler,.clinic #views [data-view="flat"] i {display:none}
+.clinic #map {cursor:default;touch-action:auto}
+#mission,#phases,#phases li {display:flex;align-items:center}
+#mission {justify-content:space-between;gap:6px;flex-wrap:wrap;padding:0 16px 10px}
+#direction {font-size:13px;padding:5px 8px}
+#phases {list-style:none;padding:0;margin:0;gap:12px;color:var(--quiet);font-size:13px}
+#phases li {gap:6px;counter-increment:stage}
+#phases li:before {content:counter(stage);font:600 12px/21px var(--mono);text-align:center;background:#ede9e2;border-radius:50%;width:21px}
+#phases .active {color:#a84114;font-weight:650}
+#phases .active:before {color:white;background:var(--rust)}
+#phases .passed:before {content:"✓";color:white;background:#514a40}
+@media(max-width:640px) {
+  #mission {padding:0 10px 8px}
+  #phases {gap:6px;font-size:11px}
+  #phases li {gap:3px}
+  #phases li:before {font-size:11px;line-height:17px;width:17px}
+  #direction {font-size:12px;padding:4px}
+  #presets button {font-size:11px}
+}
 #presets button {min-width:0;display:grid;padding:5px 5px 6px;gap:5px;justify-content:stretch;text-align:center;font-size:12px;border-radius:8px}
 #presets button span {padding:0 2px}
 #presets canvas {display:block;width:100%;border-radius:3px}
@@ -153,6 +174,7 @@ footer {gap:12px;padding:16px 0}footer a:last-child {margin-left:auto}
 @media(min-width:1101px) and (max-height:800px) {
   .intro {padding:14px 0}
   #world {max-height:max(365px,calc(100svh - 280px))}
+  .clinic #world {max-height:max(340px,calc(100svh - 320px))}
 }
 .camera-controls {position:absolute;bottom:12px;right:12px;font-size:12px;color:var(--quiet);padding:4px 5px 4px 11px;background:#fffefaec;border:1px solid #d4cec4;border-radius:8px}
 .camera-controls button {padding:3px 7px;background:#f4f2ee;border:0}

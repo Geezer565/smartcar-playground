@@ -130,9 +130,10 @@ export class Comparison {
   }
 
   reset(scene, model) {
-    const course=JSON.stringify([scene.start,scene.goal,scene.walls]);
+    const course=JSON.stringify([scene.start,scene.goal,scene.walls,scene.clockwise]);
     if (this.course!==course) this.reference=null;
     this.course=course;
+    this.direction=scene.clinic?(scene.clockwise?"cw":"ccw"):"";
     this.config={speed:scene.speed,...model?.physics};
     this.rows=[];
   }
@@ -145,7 +146,7 @@ export class Comparison {
     this.view=view;
     this.key=key;
     const ref=this.reference;
-    const complete=["done","obstacle","contact","overshoot","target_behind","timeout"].includes(key);
+    const complete=["done","obstacle","contact","off_course","overshoot","target_behind","timeout"].includes(key);
     $("pin").disabled=!complete || !this.rows.length;
     $("export").disabled=!this.rows.length;
     $("clear").hidden=$("ref-key").hidden=!ref;
@@ -181,12 +182,12 @@ export class Comparison {
   download() {
     const names=["speed",...parameters.map(p=>p[0])];
     const csv=[["run","status","time_s","x_m","y_m","heading_rad","requested_m_s","speed_m_s",
-      "yaw_rate_rad_s","steer_deg","error_m","lateral_limited","model",...names].join(",")];
+      "yaw_rate_rad_s","steer_deg","error_m","lateral_limited","model",...names,"clinic_direction"].join(",")];
     for(const [name,run] of [["reference",this.reference],["current",this]]) {
       if(!run) continue;
       const tuning=names.map(k=>run.config[k]??"");
       const model="delay" in run.config?"bicycle":"ideal";
-      for(const row of run.rows) csv.push([name,run.key,...row,model,...tuning].join(","));
+      for(const row of run.rows) csv.push([name,run.key,...row,model,...tuning,this.direction].join(","));
     }
     const link=document.createElement("a");
     link.href=URL.createObjectURL(new Blob([csv.join("\r\n")],{type:"text/csv"}));
